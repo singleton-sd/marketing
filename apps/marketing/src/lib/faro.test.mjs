@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_FARO_APP_NAME,
+  DEFAULT_FARO_COLLECTOR_URL,
+  WAITLIST_FARO_PAGE,
+  WAITLIST_SUBMIT_FAILED_EVENT,
+  buildFaroInitializeConfig,
+  createWaitlistFaroAttempt,
+  reportWaitlistSubmitFailed,
+  resetFaroForTests,
+  resolveFaroAppName,
+  resolveFaroCollectorUrl,
+  resolveFaroEnvironment,
+  waitlistFaroEventFromSubmit,
+} from './faro.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const FAKE_COLLECTOR_URL = 'https://faro.example.test/collect/fake';
+const PII_KEYS = ['email', 'name', 'company', 'phone', 'message', 'website', 'turnstileToken', 'submissionId'];
+
+function readSrc(relativePath) {
+  return readFileSync(join(root, relativePath), 'utf8');
+}
+
+function fakeSessionInstrumentation() {
+  return class SessionInstrumentation {};
+}
+
+function createMockFaro() {
+  const events = [];
+  /** @type {object[]} */
+  const configs = [];
+  const SessionInstrumentation = fakeSessionInstrumentation();
+  const initializeFaro = (config) => {
+    configs.push(config);
+    return {
+      api: {
+        /**
+         * @param {string} name
+         * @param {Record<string, string>} attrs
+         */
+        pushEvent(name, attrs) {
+          events.push({ name, attrs });
+        },
+      },
+    };
+  };
+  return { events, configs, SessionInstrumentation, initializeFaro };
+}
+
+/**
+ * @param {object} [overrides]
+ */
+function faroDeps(overrides = {}) {
+  const mock = createMockFaro();
+  return {
+    mock,
+    deps: {
+      initializeFaro: mock.initializeFaro,
+      SessionInstrumentation: mock.SessionInstrumentation,
+      collectorUrl: FAKE_COLLECTOR_URL,
+      environment: 'dev',
+      appName: DEFAULT_FARO_APP_NAME,
+      ...overrides,
+    },
+  };
+}
+
+test('waitlist event name is waitlist_submit_failed and page is company-waitlist', () => {
+  assert.equal(WAITLIST_SUBMIT_FAILED_EVENT, 'waitlist_submit_failed');
+  assert.equal(WAITLIST_FARO_PAGE, 'company-waitlist');
+  assert.notEqual(WAITLIST_FARO_PAGE, 'test');
+});
+
+test('resolveFaroCollectorUrl prefers a non-empty public env override', () => {
+  assert.equal(resolveFaroCollectorUrl({ PUBLIC_FARO_COLLECTOR_URL: FAKE_COLLECTOR_URL }), FAKE_COLLECTOR_URL);
+  assert.equal(resolveFaroCollectorUrl({ PUBLIC_FARO_COLLECTOR_URL: `  ${FAKE_COLLECTOR_URL}  ` }), FAKE_COLLECTOR_URL);
+  assert.equal(resolveFaroCollectorUrl({ PUBLIC_FARO_COLLECTOR_URL: '' }), DEFAULT_FARO_COLLECTOR_URL);
+  assert.equal(resolveFaroCollectorUrl({}), DEFAULT_FARO_COLLECTOR_URL);
+  assert.match(DEFAULT_FARO_COLLECTOR_URL, /^https:\/\/faro-collector-prod-au-southeast-1\.grafana\.net\/collect\//);
+});
+
+test('resolveFaroAppName falls back to singletonsd-marketing-waitlist', () => {
+  assert.equal(resolveFaroAppName({}), DEFAULT_FARO_APP_NAME);
+  assert.equal(resolveFaroAppName({ PUBLIC_FARO_APP_NAME: '' }), DEFAULT_FARO_APP_NAME);
+  assert.equal(resolveFaroAppName({ PUBLIC_FARO_APP_NAME: 'custom-app' }), 'custom-app');
+  assert.equal(DEFAULT_FARO_APP_NAME, 'singletonsd-marketing-waitlist');
+});
+
+test('resolveFaroEnvironment is production only on production builds', () => {
+  assert.equal(
+    resolveFaroEnvironment({ DEV: false, PROD: true, MODE: 'production', BASE_URL: '/' }),
+    'production',
+  );
+  assert.equal(
+    resolveFaroEnvironment({
+      DEV: false,
+      PROD: true,
+      MODE: 'production',
+      BASE_URL: '/pr-preview/pr-12/',
+    }),
+    'preview',
+  );
+  assert.equal(resolveFaroEnvironment({ DEV: true, PROD: false, MODE: 'development', BASE_URL: '/' }), 'dev');
+  assert.equal(resolveFaroEnvironment({ MODE: 'test', PROD: true, BASE_URL: '/' }), 'dev');
+  assert.equal(resolveFaroEnvironment({ NODE_ENV: 'test', PROD: true, BASE_URL: '/' }), 'dev');
+});
+
+const KIND_CASES = [
+  {
+    name: 'network',
+    input: { formType: 'waitlist', fetchFailed: true },
+    kind: 'network',
+    status: '0',
+  },
+  {
+    name: 'rate_limit',
+    input: { formType: 'waitlist', httpStatus: 429 },
+    kind: 'rate_limit',
+    status: '429',
+  },
+  {
+    name: 'validation 400',
+    input: { formType: 'waitlist', httpStatus: 400, errorCode: 'payload_invalid' },
+    kind: 'validation',
+    status: '400',
+  },
+  {
+    name: 'validation 413',
+    input: { formType: 'waitlist', httpStatus: 413 },
+    kind: 'validation',
+    status: '413',
+  },
+  {
+    name: 'server 403 origin_not_allowed',
+    input: { formType: 'waitlist', httpStatus: 403, errorCode: 'origin_not_allowed' },
+    kind: 'server',
+    status: '403',
+  },
+  {
+    name: 'server 404',
+    input: { formType: 'waitlist', httpStatus: 404, errorCode: 'function_disabled' },
+    kind: 'server',
+    status: '404',
+  },
+  {
+    name: 'server 415',
+    input: { formType: 'waitlist', httpStatus: 415 },
+    kind: 'server',
+    status: '415',
+  },
+  {
+    name: 'server 500',
+    input: { formType: 'waitlist', httpStatus: 500 },
+    kind: 'server',
+    status: '500',
+  },
+  {
+    name: 'turnstile 403',
+    input: { formType: 'waitlist', httpStatus: 403, errorCode: 'turnstile_failed' },
+    kind: 'turnstile',
+    status: '403',
+  },
+  {
+    name: 'turnstile widget',
+    input: { formType: 'waitlist', widgetBlocked: true, clientValidationFailed: true },
+    kind: 'turnstile',
+    status: '0',
+  },
+];
+
+for (const kindCase of KIND_CASES) {
+  test(`waitlistFaroEventFromSubmit maps ${kindCase.name}`, () => {
+    const event = waitlistFaroEventFromSubmit(kindCase.input);
+    assert.ok(event);
+    assert.equal(event.name, WAITLIST_SUBMIT_FAILED_EVENT);
+    assert.deepEqual(Object.keys(event.attributes).sort(), ['kind', 'page', 'status']);
+    assert.equal(event.attributes.kind, kindCase.kind);
+    assert.equal(event.attributes.page, WAITLIST_FARO_PAGE);
+    assert.equal(event.attributes.status, kindCase.status);
+    assert.equal(typeof event.attributes.status, 'string');
+    for (const key of PII_KEYS) {
+      assert.equal(Object.hasOwn(event.attributes, key), false);
+    }
+  });
+}
+
+test('CORS / fetch reject / timeout uses kind network and string status 0', () => {
+  const cors = waitlistFaroEventFromSubmit({ formType: 'waitlist', fetchFailed: true });
+  assert.equal(cors?.attributes.kind, 'network');
+  assert.equal(cors?.attributes.status, '0');
+  assert.notEqual(cors?.attributes.status, 0);
+});
+
+test('successful submit (HTTP 202) emits no event', () => {
+  assert.equal(waitlistFaroEventFromSubmit({ formType: 'waitlist', httpStatus: 202 }), null);
+  assert.equal(waitlistFaroEventFromSubmit({ formType: 'waitlist', httpStatus: 202, errorCode: 'ok' }), null);
+});
+
+test('client-side field validation that never sent a request emits no event', () => {
+  assert.equal(
+    waitlistFaroEventFromSubmit({
+      formType: 'waitlist',
+      clientValidationFailed: true,
+      email: 'not-an-email',
+      name: 'Ada Lovelace',
+    }),
+    null,
+  );
+});
+
+test('contact form does not report a waitlist page label', () => {
+  assert.equal(waitlistFaroEventFromSubmit({ formType: 'contact', fetchFailed: true }), null);
+  assert.equal(
+    waitlistFaroEventFromSubmit({ formType: 'contact', httpStatus: 500 }),
+    null,
+  );
+  assert.equal(
+    waitlistFaroEventFromSubmit({ formType: 'contact', widgetBlocked: true }),
+    null,
+  );
+});
+
+test('exactly one waitlist_submit_failed event per failed attempt for each kind', async () => {
+  const kinds = [
+    { formType: 'waitlist', fetchFailed: true },
+    { formType: 'waitlist', httpStatus: 429 },
+    { formType: 'waitlist', httpStatus: 400 },
+    { formType: 'waitlist', httpStatus: 500 },
+    { formType: 'waitlist', widgetBlocked: true },
+  ];
+
+  for (const input of kinds) {
+    resetFaroForTests();
+    const { mock, deps } = faroDeps();
+    const attempt = createWaitlistFaroAttempt(deps);
+    await attempt.report(input);
+    await attempt.report(input);
+    assert.equal(mock.events.length, 1, `expected one event for ${JSON.stringify(input)}`);
+    assert.equal(mock.events[0].name, WAITLIST_SUBMIT_FAILED_EVENT);
+    assert.deepEqual(Object.keys(mock.events[0].attrs).sort(), ['kind', 'page', 'status']);
+    for (const key of PII_KEYS) {
+      assert.equal(Object.hasOwn(mock.events[0].attrs, key), false);
+    }
+  }
+});
+
+test('successful submit path does not call pushEvent', async () => {
+  resetFaroForTests();
+  const { mock, deps } = faroDeps();
+  const attempt = createWaitlistFaroAttempt(deps);
+  await attempt.report({ formType: 'waitlist', httpStatus: 202 });
+  assert.equal(mock.events.length, 0);
+  assert.equal(mock.configs.length, 0);
+});
+
+test('payload strips PII, tokens, and submission ids', async () => {
+  resetFaroForTests();
+  const { mock, deps } = faroDeps();
+  await reportWaitlistSubmitFailed(
+    {
+      kind: 'server',
+      page: WAITLIST_FARO_PAGE,
+      status: 500,
+      email: 'ada@example.com',
+      name: 'Ada Lovelace',
+      company: 'Analytical Engines',
+      phone: '+61 400 000 000',
+      message: 'secret message',
+      website: 'https://spam.example',
+      turnstileToken: 'fake-turnstile-token',
+      submissionId: '550e8400-e29b-41d4-a716-446655440000',
+    },
+    deps,
+  );
+  assert.equal(mock.events.length, 1);
+  assert.deepEqual(mock.events[0].attrs, {
+    kind: 'server',
+    page: 'company-waitlist',
+    status: '500',
+  });
+});
+
+test('does not double-count a widget block and a later 403 turnstile_failed', async () => {
+  resetFaroForTests();
+  const { mock, deps } = faroDeps();
+  const attempt = createWaitlistFaroAttempt(deps);
+  await attempt.report({ formType: 'waitlist', widgetBlocked: true, clientValidationFailed: true });
+  await attempt.report({ formType: 'waitlist', httpStatus: 403, errorCode: 'turnstile_failed' });
+  assert.equal(mock.events.length, 1);
+  assert.equal(mock.events[0].attrs.kind, 'turnstile');
+  assert.equal(mock.events[0].attrs.status, '0');
+});
+
+test('initializeFaro config keeps only non-persistent SessionInstrumentation', () => {
+  const SessionInstrumentation = fakeSessionInstrumentation();
+  const config = buildFaroInitializeConfig({
+    url: FAKE_COLLECTOR_URL,
+    appName: DEFAULT_FARO_APP_NAME,
+    environment: 'dev',
+    SessionInstrumentation,
+  });
+  assert.equal(config.url, FAKE_COLLECTOR_URL);
+  assert.deepEqual(config.app, {
+    name: 'singletonsd-marketing-waitlist',
+    environment: 'dev',
+  });
+  assert.notEqual(config.app.environment, 'production');
+  assert.equal(config.instrumentations.length, 1);
+  assert.equal(config.instrumentations[0] instanceof SessionInstrumentation, true);
+  assert.deepEqual(config.sessionTracking, {
+    enabled: true,
+    persistent: false,
+    samplingRate: 1,
+  });
+  const serialized = JSON.stringify(config);
+  assert.equal(serialized.includes('getWebInstrumentations'), false);
+  assert.equal('tracesUrl' in config, false);
+  assert.equal('traceInstrumentation' in config, false);
+});
+
+test('faro module source does not enable auto-instrumentation', () => {
+  const source = readSrc('src/lib/faro.mjs');
+  assert.doesNotMatch(source, /getWebInstrumentations\(/);
+  assert.doesNotMatch(source, /ErrorsInstrumentation/);
+  assert.doesNotMatch(source, /WebVitalsInstrumentation/);
+  assert.doesNotMatch(source, /ConsoleInstrumentation/);
+  assert.doesNotMatch(source, /TracingInstrumentation/);
+  assert.doesNotMatch(source, /ReplayInstrumentation|SessionReplay/);
+  assert.match(source, /SessionInstrumentation/);
+  assert.match(source, /FetchTransport/);
+  assert.match(source, /waitlist_submit_failed/);
+  assert.doesNotMatch(source, /['"]waitlist_failed['"]/);
+  assert.doesNotMatch(source, /page:\s*['"]test['"]/);
+});
+
+test('initializeFaro throw does not break the report path', async () => {
+  resetFaroForTests();
+  const initializeFaro = () => {
+    throw new Error('collector down');
+  };
+  await assert.doesNotReject(() =>
+    reportWaitlistSubmitFailed(
+      { kind: 'network', page: WAITLIST_FARO_PAGE, status: '0' },
+      {
+        initializeFaro,
+        SessionInstrumentation: fakeSessionInstrumentation(),
+        collectorUrl: FAKE_COLLECTOR_URL,
+        environment: 'dev',
+      },
+    ),
+  );
+});
+
+test('missing collector URL skips init and does not throw', async () => {
+  resetFaroForTests();
+  let called = false;
+  await assert.doesNotReject(() =>
+    reportWaitlistSubmitFailed(
+      { kind: 'network', page: WAITLIST_FARO_PAGE, status: '0' },
+      {
+        initializeFaro: () => {
+          called = true;
+          throw new Error('should not init');
+        },
+        SessionInstrumentation: fakeSessionInstrumentation(),
+        collectorUrl: '',
+        environment: 'dev',
+      },
+    ),
+  );
+  assert.equal(called, false);
+});
+
+test('pushEvent throw does not reject reportWaitlistSubmitFailed', async () => {
+  resetFaroForTests();
+  await assert.doesNotReject(() =>
+    reportWaitlistSubmitFailed(
+      { kind: 'server', page: WAITLIST_FARO_PAGE, status: '500' },
+      {
+        initializeFaro: () => ({
+          api: {
+            pushEvent() {
+              throw new Error('transport failed');
+            },
+          },
+        }),
+        SessionInstrumentation: fakeSessionInstrumentation(),
+        collectorUrl: FAKE_COLLECTOR_URL,
+        environment: 'dev',
+      },
+    ),
+  );
+});
+
+test('reportWaitlistSubmitFailed never initialises with production in tests', async () => {
+  resetFaroForTests();
+  const { mock, deps } = faroDeps({ environment: 'dev' });
+  await reportWaitlistSubmitFailed(
+    { kind: 'network', page: WAITLIST_FARO_PAGE, status: '0' },
+    deps,
+  );
+  assert.equal(mock.configs[0].app.environment, 'dev');
+  assert.notEqual(mock.configs[0].app.environment, 'production');
+  assert.equal(mock.configs[0].url, FAKE_COLLECTOR_URL);
+  assert.notEqual(mock.configs[0].url, DEFAULT_FARO_COLLECTOR_URL);
+});
+
+test('LeadForm waitlist surface reports Faro failures once per attempt', () => {
+  const form = readSrc('src/components/marketing/LeadForm.astro');
+  assert.match(form, /formType === ['"]waitlist['"]/);
+  assert.match(form, /faro\.mjs/);
+  assert.match(form, /createWaitlistFaroAttempt|reportWaitlistSubmitFailed|waitlistFaroEventFromSubmit/);
+  assert.doesNotMatch(form, /company-contact/);
+  assert.doesNotMatch(form, /['"]waitlist_failed['"]/);
+  assert.doesNotMatch(form, /getWebInstrumentations/);
+  assert.doesNotMatch(form, /ErrorsInstrumentation/);
+  assert.match(form, /fetchFailed/);
+  assert.match(form, /widgetBlocked/);
+  assert.match(form, /attemptedSubmit/);
+});
+
+test('env examples document public Faro collector config, not secrets', () => {
+  const appEnv = readFileSync(join(root, '.env.example'), 'utf8');
+  const rootEnv = readFileSync(join(root, '../../.env.example'), 'utf8');
+  for (const text of [appEnv, rootEnv]) {
+    assert.match(text, /PUBLIC_FARO_COLLECTOR_URL/);
+    assert.match(text, /PUBLIC_FARO_APP_NAME/);
+    const faroBlock = text
+      .split('\n')
+      .filter((line) => /faro/i.test(line))
+      .join('\n');
+    assert.match(faroBlock, /public config/i);
+    assert.doesNotMatch(faroBlock, /private key|api key/i);
+  }
+});

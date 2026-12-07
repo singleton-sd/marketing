@@ -387,6 +387,32 @@ const reachItems: ReachItem[] = [
     let turnstileToken = '';
     let widgetId: string | undefined;
     let attemptedSubmit = false;
+    let turnstileWidgetIssue = false;
+    let waitlistFaroAttemptPromise: Promise<{
+      report: (input: Record<string, unknown>) => Promise<void>;
+    } | null> | null = null;
+
+    if (formType === 'waitlist') {
+      void import('../../lib/faro.mjs').catch(() => null);
+    }
+
+    function reportWaitlistFaro(input: Record<string, unknown>) {
+      if (formType !== 'waitlist') return;
+      void (async () => {
+        try {
+          if (!waitlistFaroAttemptPromise) {
+            waitlistFaroAttemptPromise = import('../../lib/faro.mjs')
+              .then((faro) => faro.createWaitlistFaroAttempt())
+              .catch(() => null);
+          }
+          const attempt = await waitlistFaroAttemptPromise;
+          if (!attempt) return;
+          await attempt.report(input);
+        } catch {
+          // Faro must never break form submit.
+        }
+      })();
+    }
 
     const named = (name: string) => form.elements.namedItem(name);
 
@@ -489,16 +515,25 @@ const reachItems: ReachItem[] = [
           sitekey: siteKey,
           callback: (token) => {
             turnstileToken = token;
+            turnstileWidgetIssue = false;
             setTurnstileError(null);
             if (submitButton && submitButton.textContent !== 'Sending…') {
               submitButton.disabled = false;
             }
           },
           'error-callback': () => {
+            turnstileWidgetIssue = true;
             showTurnstileIssue('Bot check failed. Please try again.');
+            if (attemptedSubmit && submitButton?.textContent !== 'Sending…') {
+              reportWaitlistFaro({ formType, widgetBlocked: true });
+            }
           },
           'expired-callback': () => {
+            turnstileWidgetIssue = true;
             showTurnstileIssue('Bot check expired. Please try again.');
+            if (attemptedSubmit && submitButton?.textContent !== 'Sending…') {
+              reportWaitlistFaro({ formType, widgetBlocked: true });
+            }
           },
         });
       } catch {
@@ -513,10 +548,18 @@ const reachItems: ReachItem[] = [
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       attemptedSubmit = true;
+      waitlistFaroAttemptPromise = null;
       const payload = buildLeadPayload(readFields());
       applyErrors(payload.errors);
       if (!payload.ok || !payload.value) {
         showFormError('Please fix the highlighted fields and try again.');
+        if (turnstileWidgetIssue) {
+          reportWaitlistFaro({
+            formType,
+            widgetBlocked: true,
+            clientValidationFailed: true,
+          });
+        }
         return;
       }
       hideFormError();
@@ -545,12 +588,19 @@ const reachItems: ReachItem[] = [
           if (successPanel instanceof HTMLElement) successPanel.focus();
           return;
         }
+        let errorCode = '';
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          const code = (body as { error?: unknown }).error;
+          if (typeof code === 'string') errorCode = code;
+        }
+        reportWaitlistFaro({ formType, httpStatus: response.status, errorCode });
         applyErrors(result.fieldErrors);
         showFormError(result.message);
         resetTurnstile();
       } catch (err) {
         const timedOut = err instanceof DOMException && err.name === 'AbortError';
         showFormError(timedOut ? TEMP_UNAVAILABLE : GENERIC_RETRY);
+        reportWaitlistFaro({ formType, fetchFailed: true });
         resetTurnstile();
       } finally {
         window.clearTimeout(timeoutId);
@@ -579,6 +629,8 @@ const reachItems: ReachItem[] = [
 
     resetButton?.addEventListener('click', () => {
       attemptedSubmit = false;
+      turnstileWidgetIssue = false;
+      waitlistFaroAttemptPromise = null;
       form.reset();
       submissionId = createSubmissionId();
       applyErrors({});
