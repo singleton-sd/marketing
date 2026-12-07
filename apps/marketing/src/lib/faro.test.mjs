@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  CONTACT_FARO_PAGE,
+  CONTACT_SUBMIT_FAILED_EVENT,
   DEFAULT_FARO_APP_NAME,
   DEFAULT_FARO_COLLECTOR_URL,
   WAITLIST_FARO_PAGE,
@@ -77,6 +79,14 @@ test('waitlist event name is waitlist_submit_failed and page is company-waitlist
   assert.notEqual(WAITLIST_FARO_PAGE, 'test');
 });
 
+test('contact event name is contact_submit_failed and page is company-contact', () => {
+  assert.equal(CONTACT_SUBMIT_FAILED_EVENT, 'contact_submit_failed');
+  assert.equal(CONTACT_FARO_PAGE, 'company-contact');
+  assert.notEqual(CONTACT_FARO_PAGE, WAITLIST_FARO_PAGE);
+  assert.notEqual(CONTACT_SUBMIT_FAILED_EVENT, WAITLIST_SUBMIT_FAILED_EVENT);
+  assert.notEqual(CONTACT_FARO_PAGE, 'test');
+});
+
 test('resolveFaroCollectorUrl prefers a non-empty public env override', () => {
   assert.equal(resolveFaroCollectorUrl({ PUBLIC_FARO_COLLECTOR_URL: FAKE_COLLECTOR_URL }), FAKE_COLLECTOR_URL);
   assert.equal(resolveFaroCollectorUrl({ PUBLIC_FARO_COLLECTOR_URL: `  ${FAKE_COLLECTOR_URL}  ` }), FAKE_COLLECTOR_URL);
@@ -111,83 +121,101 @@ test('resolveFaroEnvironment is production only on production builds', () => {
   assert.equal(resolveFaroEnvironment({ NODE_ENV: 'test', PROD: true, BASE_URL: '/' }), 'dev');
 });
 
+const FORM_TARGETS = [
+  {
+    formType: 'waitlist',
+    eventName: WAITLIST_SUBMIT_FAILED_EVENT,
+    page: WAITLIST_FARO_PAGE,
+  },
+  {
+    formType: 'contact',
+    eventName: CONTACT_SUBMIT_FAILED_EVENT,
+    page: CONTACT_FARO_PAGE,
+  },
+];
+
 const KIND_CASES = [
   {
     name: 'network',
-    input: { formType: 'waitlist', fetchFailed: true },
+    input: { fetchFailed: true },
     kind: 'network',
     status: '0',
   },
   {
     name: 'rate_limit',
-    input: { formType: 'waitlist', httpStatus: 429 },
+    input: { httpStatus: 429 },
     kind: 'rate_limit',
     status: '429',
   },
   {
     name: 'validation 400',
-    input: { formType: 'waitlist', httpStatus: 400, errorCode: 'payload_invalid' },
+    input: { httpStatus: 400, errorCode: 'payload_invalid' },
     kind: 'validation',
     status: '400',
   },
   {
     name: 'validation 413',
-    input: { formType: 'waitlist', httpStatus: 413 },
+    input: { httpStatus: 413 },
     kind: 'validation',
     status: '413',
   },
   {
     name: 'server 403 origin_not_allowed',
-    input: { formType: 'waitlist', httpStatus: 403, errorCode: 'origin_not_allowed' },
+    input: { httpStatus: 403, errorCode: 'origin_not_allowed' },
     kind: 'server',
     status: '403',
   },
   {
     name: 'server 404',
-    input: { formType: 'waitlist', httpStatus: 404, errorCode: 'function_disabled' },
+    input: { httpStatus: 404, errorCode: 'function_disabled' },
     kind: 'server',
     status: '404',
   },
   {
     name: 'server 415',
-    input: { formType: 'waitlist', httpStatus: 415 },
+    input: { httpStatus: 415 },
     kind: 'server',
     status: '415',
   },
   {
     name: 'server 500',
-    input: { formType: 'waitlist', httpStatus: 500 },
+    input: { httpStatus: 500 },
     kind: 'server',
     status: '500',
   },
   {
     name: 'turnstile 403',
-    input: { formType: 'waitlist', httpStatus: 403, errorCode: 'turnstile_failed' },
+    input: { httpStatus: 403, errorCode: 'turnstile_failed' },
     kind: 'turnstile',
     status: '403',
   },
   {
     name: 'turnstile widget',
-    input: { formType: 'waitlist', widgetBlocked: true, clientValidationFailed: true },
+    input: { widgetBlocked: true, clientValidationFailed: true },
     kind: 'turnstile',
     status: '0',
   },
 ];
 
-for (const kindCase of KIND_CASES) {
-  test(`waitlistFaroEventFromSubmit maps ${kindCase.name}`, () => {
-    const event = waitlistFaroEventFromSubmit(kindCase.input);
-    assert.ok(event);
-    assert.equal(event.name, WAITLIST_SUBMIT_FAILED_EVENT);
-    assert.deepEqual(Object.keys(event.attributes).sort(), ['kind', 'page', 'status']);
-    assert.equal(event.attributes.kind, kindCase.kind);
-    assert.equal(event.attributes.page, WAITLIST_FARO_PAGE);
-    assert.equal(event.attributes.status, kindCase.status);
-    assert.equal(typeof event.attributes.status, 'string');
-    for (const key of PII_KEYS) {
-      assert.equal(Object.hasOwn(event.attributes, key), false);
-    }
-  });
+for (const target of FORM_TARGETS) {
+  for (const kindCase of KIND_CASES) {
+    test(`waitlistFaroEventFromSubmit maps ${target.formType} ${kindCase.name}`, () => {
+      const event = waitlistFaroEventFromSubmit({
+        ...kindCase.input,
+        formType: target.formType,
+      });
+      assert.ok(event);
+      assert.equal(event.name, target.eventName);
+      assert.deepEqual(Object.keys(event.attributes).sort(), ['kind', 'page', 'status']);
+      assert.equal(event.attributes.kind, kindCase.kind);
+      assert.equal(event.attributes.page, target.page);
+      assert.equal(event.attributes.status, kindCase.status);
+      assert.equal(typeof event.attributes.status, 'string');
+      for (const key of PII_KEYS) {
+        assert.equal(Object.hasOwn(event.attributes, key), false);
+      }
+    });
+  }
 }
 
 test('CORS / fetch reject / timeout uses kind network and string status 0', () => {
@@ -212,42 +240,74 @@ test('client-side field validation that never sent a request emits no event', ()
     }),
     null,
   );
-});
-
-test('contact form does not report a waitlist page label', () => {
-  assert.equal(waitlistFaroEventFromSubmit({ formType: 'contact', fetchFailed: true }), null);
   assert.equal(
-    waitlistFaroEventFromSubmit({ formType: 'contact', httpStatus: 500 }),
+    waitlistFaroEventFromSubmit({
+      formType: 'contact',
+      clientValidationFailed: true,
+      email: 'not-an-email',
+      name: 'Ada Lovelace',
+      message: 'Hello,\nPlease contact me.',
+    }),
     null,
   );
+});
+
+test('contact form uses contact_submit_failed and company-contact, not waitlist labels', () => {
+  const event = waitlistFaroEventFromSubmit({ formType: 'contact', fetchFailed: true });
+  assert.equal(event?.name, CONTACT_SUBMIT_FAILED_EVENT);
+  assert.equal(event?.attributes.page, CONTACT_FARO_PAGE);
+  assert.notEqual(event?.name, WAITLIST_SUBMIT_FAILED_EVENT);
+  assert.notEqual(event?.attributes.page, WAITLIST_FARO_PAGE);
   assert.equal(
-    waitlistFaroEventFromSubmit({ formType: 'contact', widgetBlocked: true }),
-    null,
+    waitlistFaroEventFromSubmit({ formType: 'contact', httpStatus: 500 })?.name,
+    CONTACT_SUBMIT_FAILED_EVENT,
+  );
+  assert.equal(
+    waitlistFaroEventFromSubmit({ formType: 'contact', widgetBlocked: true })?.attributes.page,
+    CONTACT_FARO_PAGE,
   );
 });
 
-test('exactly one waitlist_submit_failed event per failed attempt for each kind', async () => {
+test('unknown formType emits no event', () => {
+  assert.equal(waitlistFaroEventFromSubmit({ formType: 'other', fetchFailed: true }), null);
+  assert.equal(waitlistFaroEventFromSubmit({ fetchFailed: true }), null);
+});
+
+test('exactly one submit-failed event per failed attempt for each kind and form', async () => {
   const kinds = [
-    { formType: 'waitlist', fetchFailed: true },
-    { formType: 'waitlist', httpStatus: 429 },
-    { formType: 'waitlist', httpStatus: 400 },
-    { formType: 'waitlist', httpStatus: 500 },
-    { formType: 'waitlist', widgetBlocked: true },
+    { fetchFailed: true },
+    { httpStatus: 429 },
+    { httpStatus: 400 },
+    { httpStatus: 500 },
+    { widgetBlocked: true },
   ];
 
-  for (const input of kinds) {
-    resetFaroForTests();
-    const { mock, deps } = faroDeps();
-    const attempt = createWaitlistFaroAttempt(deps);
-    await attempt.report(input);
-    await attempt.report(input);
-    assert.equal(mock.events.length, 1, `expected one event for ${JSON.stringify(input)}`);
-    assert.equal(mock.events[0].name, WAITLIST_SUBMIT_FAILED_EVENT);
-    assert.deepEqual(Object.keys(mock.events[0].attrs).sort(), ['kind', 'page', 'status']);
-    for (const key of PII_KEYS) {
-      assert.equal(Object.hasOwn(mock.events[0].attrs, key), false);
+  for (const target of FORM_TARGETS) {
+    for (const kind of kinds) {
+      const input = { ...kind, formType: target.formType };
+      resetFaroForTests();
+      const { mock, deps } = faroDeps();
+      const attempt = createWaitlistFaroAttempt(deps);
+      await attempt.report(input);
+      await attempt.report(input);
+      assert.equal(mock.events.length, 1, `expected one event for ${JSON.stringify(input)}`);
+      assert.equal(mock.events[0].name, target.eventName);
+      assert.equal(mock.events[0].attrs.page, target.page);
+      assert.deepEqual(Object.keys(mock.events[0].attrs).sort(), ['kind', 'page', 'status']);
+      for (const key of PII_KEYS) {
+        assert.equal(Object.hasOwn(mock.events[0].attrs, key), false);
+      }
     }
   }
+});
+
+test('successful contact submit path does not call pushEvent', async () => {
+  resetFaroForTests();
+  const { mock, deps } = faroDeps();
+  const attempt = createWaitlistFaroAttempt(deps);
+  await attempt.report({ formType: 'contact', httpStatus: 202 });
+  assert.equal(mock.events.length, 0);
+  assert.equal(mock.configs.length, 0);
 });
 
 test('successful submit path does not call pushEvent', async () => {
@@ -337,6 +397,8 @@ test('faro module source does not enable auto-instrumentation', () => {
   assert.match(source, /SessionInstrumentation/);
   assert.match(source, /FetchTransport/);
   assert.match(source, /waitlist_submit_failed/);
+  assert.match(source, /contact_submit_failed/);
+  assert.match(source, /company-contact/);
   assert.match(source, /dedupe:\s*false/);
   assert.doesNotMatch(source, /dedupe:\s*true/);
   assert.match(source, /beforeSend/);
@@ -449,12 +511,12 @@ test('reportWaitlistSubmitFailed never initialises with production in tests', as
   assert.equal(typeof mock.configs[0].beforeSend, 'function');
 });
 
-test('LeadForm waitlist surface reports Faro failures once per attempt', () => {
+test('LeadForm reports Faro failures for waitlist and contact', () => {
   const form = readSrc('src/components/marketing/LeadForm.astro');
-  assert.match(form, /formType === ['"]waitlist['"]/);
+  assert.match(form, /formType === ['"]waitlist['"] \? ['"]waitlist['"] : ['"]contact['"]/);
   assert.match(form, /faro\.mjs/);
   assert.match(form, /createWaitlistFaroAttempt|reportWaitlistSubmitFailed|waitlistFaroEventFromSubmit/);
-  assert.doesNotMatch(form, /company-contact/);
+  assert.doesNotMatch(form, /formType !== ['"]waitlist['"]/);
   assert.doesNotMatch(form, /['"]waitlist_failed['"]/);
   assert.doesNotMatch(form, /getWebInstrumentations/);
   assert.doesNotMatch(form, /ErrorsInstrumentation/);

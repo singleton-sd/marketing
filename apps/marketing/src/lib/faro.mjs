@@ -1,5 +1,5 @@
 /**
- * Minimal Grafana Faro reporting for company waitlist submit failures.
+ * Minimal Grafana Faro reporting for company waitlist and contact submit failures.
  * Collector URL identifies the Faro app and is public (CORS-restricted).
  * Auto-instrumentation stays off; only SessionInstrumentation is enabled.
  */
@@ -12,6 +12,10 @@ export const DEFAULT_FARO_APP_NAME = 'singletonsd-marketing-waitlist';
 export const WAITLIST_SUBMIT_FAILED_EVENT = 'waitlist_submit_failed';
 
 export const WAITLIST_FARO_PAGE = 'company-waitlist';
+
+export const CONTACT_SUBMIT_FAILED_EVENT = 'contact_submit_failed';
+
+export const CONTACT_FARO_PAGE = 'company-contact';
 
 /**
  * @returns {Record<string, unknown>}
@@ -126,20 +130,36 @@ export function buildFaroInitializeConfig({ url, appName, environment, SessionIn
  *   errorCode?: string;
  * }} WaitlistSubmitOutcome
  *
+ * @param {unknown} formType
+ * @returns {{ name: string; page: string } | null}
+ */
+function faroTargetFromFormType(formType) {
+  switch (formType) {
+    case 'waitlist':
+      return { name: WAITLIST_SUBMIT_FAILED_EVENT, page: WAITLIST_FARO_PAGE };
+    case 'contact':
+      return { name: CONTACT_SUBMIT_FAILED_EVENT, page: CONTACT_FARO_PAGE };
+    default:
+      return null;
+  }
+}
+
+/**
  * @param {WaitlistSubmitOutcome} [input]
  * @returns {{ name: string; attributes: { kind: WaitlistFaroKind; page: string; status: string } } | null}
  */
 export function waitlistFaroEventFromSubmit(input = {}) {
-  if (input.formType !== 'waitlist') {
+  const target = faroTargetFromFormType(input.formType);
+  if (!target) {
     return null;
   }
 
   if (input.widgetBlocked) {
     return {
-      name: WAITLIST_SUBMIT_FAILED_EVENT,
+      name: target.name,
       attributes: {
         kind: 'turnstile',
-        page: WAITLIST_FARO_PAGE,
+        page: target.page,
         status: '0',
       },
     };
@@ -151,10 +171,10 @@ export function waitlistFaroEventFromSubmit(input = {}) {
 
   if (input.fetchFailed) {
     return {
-      name: WAITLIST_SUBMIT_FAILED_EVENT,
+      name: target.name,
       attributes: {
         kind: 'network',
-        page: WAITLIST_FARO_PAGE,
+        page: target.page,
         status: '0',
       },
     };
@@ -177,10 +197,10 @@ export function waitlistFaroEventFromSubmit(input = {}) {
   }
 
   return {
-    name: WAITLIST_SUBMIT_FAILED_EVENT,
+    name: target.name,
     attributes: {
       kind,
-      page: WAITLIST_FARO_PAGE,
+      page: target.page,
       status: String(httpStatus),
     },
   };
@@ -276,20 +296,26 @@ async function getFaro(deps = {}) {
 
 /**
  * @param {Record<string, unknown>} attributes
- * @param {Record<string, unknown>} [deps]
+ * @param {Record<string, unknown> & { eventName?: string }} [deps]
  */
 export async function reportWaitlistSubmitFailed(attributes, deps = {}) {
   try {
     const faro = await getFaro(deps);
     const api = faro && typeof faro === 'object' ? /** @type {{ api?: { pushEvent?: Function } }} */ (faro).api : null;
     if (typeof api?.pushEvent !== 'function') return;
-    api.pushEvent(WAITLIST_SUBMIT_FAILED_EVENT, {
+    const name =
+      typeof deps.eventName === 'string' && deps.eventName
+        ? deps.eventName
+        : attributes.page === CONTACT_FARO_PAGE
+          ? CONTACT_SUBMIT_FAILED_EVENT
+          : WAITLIST_SUBMIT_FAILED_EVENT;
+    api.pushEvent(name, {
       kind: attributes.kind,
       page: attributes.page,
       status: String(attributes.status),
     });
   } catch {
-    // Faro must never break waitlist submit.
+    // Faro must never break form submit.
   }
 }
 
@@ -305,7 +331,10 @@ export function createWaitlistFaroAttempt(deps = {}) {
       const event = waitlistFaroEventFromSubmit(input);
       if (!event) return;
       reported = true;
-      await reportWaitlistSubmitFailed(event.attributes, deps);
+      await reportWaitlistSubmitFailed(event.attributes, {
+        ...deps,
+        eventName: event.name,
+      });
     },
   };
 }

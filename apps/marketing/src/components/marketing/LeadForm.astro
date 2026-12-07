@@ -392,12 +392,9 @@ const reachItems: ReachItem[] = [
       report: (input: Record<string, unknown>) => Promise<void>;
     } | null> | null = null;
 
-    if (formType === 'waitlist') {
-      void import('../../lib/faro.mjs').catch(() => null);
-    }
+    void import('../../lib/faro.mjs').catch(() => null);
 
     function reportWaitlistFaro(input: Record<string, unknown>) {
-      if (formType !== 'waitlist') return;
       void (async () => {
         try {
           if (!waitlistFaroAttemptPromise) {

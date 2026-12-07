@@ -43,15 +43,23 @@ async function mockLeads(page: Page, handler: LeadHandler) {
   });
 }
 
-function waitlistFailedFromCollectorBody(postData: string | null): string[] {
+const SUBMIT_FAILED_EVENTS = ['waitlist_submit_failed', 'contact_submit_failed'] as const;
+
+function submitFailedFromCollectorBody(postData: string | null): string[] {
   if (!postData) return [];
   try {
     const body = JSON.parse(postData) as { events?: Array<{ name?: string; attributes?: unknown }> };
     return (body.events ?? [])
-      .filter((event) => event?.name === 'waitlist_submit_failed')
+      .filter((event) =>
+        SUBMIT_FAILED_EVENTS.includes(event?.name as (typeof SUBMIT_FAILED_EVENTS)[number]),
+      )
       .map((event) => `${event.name}:${JSON.stringify(event.attributes ?? {})}`);
   } catch {
-    return postData.includes('waitlist_submit_failed') ? ['waitlist_submit_failed'] : [];
+    const hits: string[] = [];
+    for (const name of SUBMIT_FAILED_EVENTS) {
+      if (postData.includes(name)) hits.push(name);
+    }
+    return hits;
   }
 }
 
@@ -72,7 +80,7 @@ async function stubFaroCollector(page: Page): Promise<{ events: string[]; posts:
     }
     const postData = route.request().postData();
     if (postData) posts.push(postData);
-    events.push(...waitlistFailedFromCollectorBody(postData));
+    events.push(...submitFailedFromCollectorBody(postData));
     await route.fulfill({
       status: 202,
       headers: { 'access-control-allow-origin': '*' },
@@ -375,6 +383,116 @@ test('waitlist Faro collector page URL has no query, hash, or email', async ({ p
 
   expect(posts.length).toBeGreaterThan(0);
   const wire = posts.join('\n');
+  expect(wire).not.toContain('?email=');
+  expect(wire).not.toContain('#frag');
+  expect(wire).not.toContain('x@example.com');
+  expect(wire).not.toContain('x%40example.com');
+
+  const pageUrls: string[] = [];
+  for (const post of posts) {
+    try {
+      const body = JSON.parse(post) as { meta?: { page?: { url?: string } } };
+      if (typeof body.meta?.page?.url === 'string') pageUrls.push(body.meta.page.url);
+    } catch {
+      // ignore non-JSON posts
+    }
+  }
+  expect(pageUrls.length).toBeGreaterThan(0);
+  for (const url of pageUrls) {
+    expect(url).not.toContain('?');
+    expect(url).not.toContain('#');
+    expect(url.toLowerCase()).not.toContain('email');
+    const parsed = new URL(url);
+    expect(url).toBe(parsed.origin + parsed.pathname);
+  }
+});
+
+test('contact does not report Faro after a successful submit when Turnstile later expires', async ({
+  page,
+}) => {
+  const { events: faroEvents } = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: '550e8400-e29b-41d4-a716-446655440000' }),
+    });
+  });
+
+  await page.goto('/contact/');
+  await expect(page.getByRole('button', { name: 'Send message' })).toBeEnabled();
+  await fillContact(page);
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(
+    page.getByText('Thanks — your message was sent. We typically respond within 24 hours.'),
+  ).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__pwTurnstileExpired?.();
+    window.__pwTurnstileError?.();
+  });
+  await page.waitForTimeout(1500);
+  expect(faroEvents.filter((event) => event.startsWith('contact_submit_failed'))).toEqual([]);
+  expect(faroEvents.filter((event) => event.startsWith('waitlist_submit_failed'))).toEqual([]);
+});
+
+test('contact reports three Faro events for three identical failed submits', async ({ page }) => {
+  const { events: faroEvents } = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'upstream_failed' }),
+    });
+  });
+
+  await page.goto('/contact/');
+  const button = page.getByRole('button', { name: 'Send message' });
+  await expect(button).toBeEnabled();
+  await fillContact(page);
+  for (let i = 0; i < 3; i += 1) {
+    await button.click();
+    await expect(page.getByText('We could not send your message. Please try again shortly.')).toBeVisible();
+    await expect(button).toBeEnabled();
+  }
+  await expect
+    .poll(() => faroEvents.filter((event) => event.startsWith('contact_submit_failed')).length, {
+      timeout: 5_000,
+    })
+    .toBe(3);
+  expect(faroEvents.filter((event) => event.startsWith('waitlist_submit_failed'))).toEqual([]);
+});
+
+test('contact Faro payload has no message, name, email, or query string', async ({ page }) => {
+  const { events, posts } = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'upstream_failed' }),
+    });
+  });
+
+  await page.goto('/contact/?email=x%40example.com#frag');
+  const button = page.getByRole('button', { name: 'Send message' });
+  await expect(button).toBeEnabled();
+  await fillContact(page);
+  await button.click();
+  await expect(page.getByText('We could not send your message. Please try again shortly.')).toBeVisible();
+  await expect
+    .poll(() => events.filter((event) => event.startsWith('contact_submit_failed')).length, {
+      timeout: 5_000,
+    })
+    .toBe(1);
+
+  expect(events.some((event) => event.startsWith('contact_submit_failed'))).toBe(true);
+  expect(events.some((event) => event.includes('"page":"company-contact"'))).toBe(true);
+  expect(posts.length).toBeGreaterThan(0);
+  const wire = posts.join('\n');
+  expect(wire).not.toContain('Ada Lovelace');
+  expect(wire).not.toContain('ada@example.com');
+  expect(wire).not.toContain('Hello,');
+  expect(wire).not.toContain('Please contact me.');
   expect(wire).not.toContain('?email=');
   expect(wire).not.toContain('#frag');
   expect(wire).not.toContain('x@example.com');
