@@ -582,6 +582,8 @@ const reachItems: ReachItem[] = [
         }
         const result = interpretLeadResponse(response.status, body, response.headers);
         if (result.kind === 'success') {
+          // Stop widget callbacks (expiry/error on the now-hidden form) from reporting a failure.
+          attemptedSubmit = false;
           formPanel?.classList.add('hidden');
           successPanel?.classList.remove('hidden');
           hideFormError();

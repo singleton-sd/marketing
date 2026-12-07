@@ -334,6 +334,8 @@ test('faro module source does not enable auto-instrumentation', () => {
   assert.match(source, /SessionInstrumentation/);
   assert.match(source, /FetchTransport/);
   assert.match(source, /waitlist_submit_failed/);
+  assert.match(source, /dedupe:\s*false/);
+  assert.doesNotMatch(source, /dedupe:\s*true/);
   assert.doesNotMatch(source, /['"]waitlist_failed['"]/);
   assert.doesNotMatch(source, /page:\s*['"]test['"]/);
 });
@@ -422,6 +424,10 @@ test('LeadForm waitlist surface reports Faro failures once per attempt', () => {
   assert.match(form, /fetchFailed/);
   assert.match(form, /widgetBlocked/);
   assert.match(form, /attemptedSubmit/);
+  assert.match(
+    form,
+    /if \(result\.kind === ['"]success['"]\) \{(?:\s*\/\/[^\n]*)?\s*attemptedSubmit = false/,
+  );
 });
 
 test('env examples document public Faro collector config, not secrets', () => {

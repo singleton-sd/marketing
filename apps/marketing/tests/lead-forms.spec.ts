@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 
 const LEADS_URL = 'https://api.singletonsd.com/v1/leads';
 const TURNSTILE_HOST = 'https://challenges.cloudflare.com/**';
+const FARO_COLLECTOR = 'https://faro-collector-prod-au-southeast-1.grafana.net/**';
 
 type LeadHandler = (route: Route) => Promise<void>;
 
@@ -15,6 +16,7 @@ async function stubTurnstile(page: Page) {
           render: function (_el, opts) {
             window.__pwTurnstileCb = opts && opts.callback;
             window.__pwTurnstileError = opts && opts['error-callback'];
+            window.__pwTurnstileExpired = opts && opts['expired-callback'];
             queueMicrotask(function () {
               if (opts && opts.callback) opts.callback('test-turnstile-token');
             });
@@ -41,6 +43,42 @@ async function mockLeads(page: Page, handler: LeadHandler) {
   });
 }
 
+function waitlistFailedFromCollectorBody(postData: string | null): string[] {
+  if (!postData) return [];
+  try {
+    const body = JSON.parse(postData) as { events?: Array<{ name?: string; attributes?: unknown }> };
+    return (body.events ?? [])
+      .filter((event) => event?.name === 'waitlist_submit_failed')
+      .map((event) => `${event.name}:${JSON.stringify(event.attributes ?? {})}`);
+  } catch {
+    return postData.includes('waitlist_submit_failed') ? ['waitlist_submit_failed'] : [];
+  }
+}
+
+async function stubFaroCollector(page: Page): Promise<string[]> {
+  const events: string[] = [];
+  await page.route(FARO_COLLECTOR, async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({
+        status: 204,
+        headers: {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'POST, OPTIONS',
+          'access-control-allow-headers': '*',
+        },
+      });
+      return;
+    }
+    events.push(...waitlistFailedFromCollectorBody(route.request().postData()));
+    await route.fulfill({
+      status: 202,
+      headers: { 'access-control-allow-origin': '*' },
+      body: '',
+    });
+  });
+  return events;
+}
+
 async function fillContact(page: Page) {
   await page.getByLabel('Name').fill('Ada Lovelace');
   await page.getByLabel('Email').fill('ada@example.com');
@@ -65,6 +103,7 @@ test.beforeEach(async ({ page }) => {
       render(_el, opts) {
         window.__pwTurnstileCb = opts && opts.callback;
         window.__pwTurnstileError = opts && opts['error-callback'];
+        window.__pwTurnstileExpired = opts && opts['expired-callback'];
         queueMicrotask(function () {
           if (opts && opts.callback) opts.callback('test-turnstile-token');
         });
@@ -78,6 +117,8 @@ test.beforeEach(async ({ page }) => {
     };
   });
   await stubTurnstile(page);
+  // Always stub the collector so no e2e request leaves the box.
+  await stubFaroCollector(page);
 });
 
 test('contact form posts a job-kit contact payload and shows success', async ({ page }) => {
@@ -253,4 +294,56 @@ test('waitlist form posts product payload and treats function_disabled as unavai
   await expect(page.getByText('You are on the list.')).toBeVisible();
   const second = bodies[1] as Record<string, unknown>;
   expect(second.submissionId).toBe(first.submissionId);
+});
+
+test('waitlist does not report Faro after a successful submit when Turnstile later expires', async ({
+  page,
+}) => {
+  const faroEvents = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 202,
+      contentType: 'application/json',
+      body: JSON.stringify({ id: '550e8400-e29b-41d4-a716-446655440000' }),
+    });
+  });
+
+  await page.goto('/waitlist/');
+  await expect(page.getByRole('button', { name: 'Join waitlist' })).toBeEnabled();
+  await fillWaitlist(page);
+  await page.getByRole('button', { name: 'Join waitlist' }).click();
+  await expect(page.getByText('You are on the list.')).toBeVisible();
+
+  await page.evaluate(() => {
+    window.__pwTurnstileExpired?.();
+    window.__pwTurnstileError?.();
+  });
+  await page.waitForTimeout(1500);
+  expect(faroEvents.filter((event) => event.startsWith('waitlist_submit_failed'))).toEqual([]);
+});
+
+test('waitlist reports three Faro events for three identical failed submits', async ({ page }) => {
+  const faroEvents = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'upstream_failed' }),
+    });
+  });
+
+  await page.goto('/waitlist/');
+  const button = page.getByRole('button', { name: 'Join waitlist' });
+  await expect(button).toBeEnabled();
+  await fillWaitlist(page);
+  for (let i = 0; i < 3; i += 1) {
+    await button.click();
+    await expect(page.getByText('We could not send your message. Please try again shortly.')).toBeVisible();
+    await expect(button).toBeEnabled();
+  }
+  await expect
+    .poll(() => faroEvents.filter((event) => event.startsWith('waitlist_submit_failed')).length, {
+      timeout: 5_000,
+    })
+    .toBe(3);
 });

@@ -234,7 +234,7 @@ async function getFaro(deps = {}) {
     });
     faroInstance = initializeFaro({
       app: config.app,
-      dedupe: true,
+      dedupe: false,
       globalObjectKey: 'faro',
       instrumentations: config.instrumentations,
       internalLoggerLevel: 1,
