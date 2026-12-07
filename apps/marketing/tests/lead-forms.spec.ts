@@ -516,3 +516,50 @@ test('contact Faro payload has no message, name, email, or query string', async 
     expect(url).toBe(parsed.origin + parsed.pathname);
   }
 });
+
+for (const spec of [
+  {
+    form: 'waitlist',
+    path: '/waitlist/',
+    button: 'Join waitlist',
+    fill: fillWaitlist,
+  },
+  {
+    form: 'contact',
+    path: '/contact/',
+    button: 'Send message',
+    fill: fillContact,
+  },
+] as const) {
+  test(`${spec.form}: invalid-email submit then Turnstile expiry sends no Faro event`, async ({
+    page,
+  }) => {
+    const { events: faroEvents } = await stubFaroCollector(page);
+    let leadPosts = 0;
+    await mockLeads(page, async (route) => {
+      leadPosts += 1;
+      await route.fulfill({
+        status: 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: '550e8400-e29b-41d4-a716-446655440000' }),
+      });
+    });
+
+    await page.goto(spec.path);
+    const button = page.getByRole('button', { name: spec.button });
+    await expect(button).toBeEnabled();
+    await spec.fill(page);
+    await page.getByLabel('Email').fill('not-an-email');
+    await button.click();
+    await expect(page.getByText('Please fix the highlighted fields and try again.')).toBeVisible();
+    await expect(page.getByText('Enter a valid email address.')).toBeVisible();
+
+    await page.evaluate(() => {
+      window.__pwTurnstileExpired?.();
+      window.__pwTurnstileError?.();
+    });
+    await page.waitForTimeout(1500);
+    expect(leadPosts).toBe(0);
+    expect(faroEvents.filter((event) => event.includes('_submit_failed'))).toEqual([]);
+  });
+}

@@ -387,7 +387,7 @@ const reachItems: ReachItem[] = [
     let turnstileToken = '';
     let widgetId: string | undefined;
     let attemptedSubmit = false;
-    let turnstileWidgetIssue = false;
+    let widgetReportEligible = false;
     let waitlistFaroAttemptPromise: Promise<{
       report: (input: Record<string, unknown>) => Promise<void>;
     } | null> | null = null;
@@ -512,23 +512,20 @@ const reachItems: ReachItem[] = [
           sitekey: siteKey,
           callback: (token) => {
             turnstileToken = token;
-            turnstileWidgetIssue = false;
             setTurnstileError(null);
             if (submitButton && submitButton.textContent !== 'Sending…') {
               submitButton.disabled = false;
             }
           },
           'error-callback': () => {
-            turnstileWidgetIssue = true;
             showTurnstileIssue('Bot check failed. Please try again.');
-            if (attemptedSubmit && submitButton?.textContent !== 'Sending…') {
+            if (widgetReportEligible && submitButton?.textContent !== 'Sending…') {
               reportWaitlistFaro({ formType, widgetBlocked: true });
             }
           },
           'expired-callback': () => {
-            turnstileWidgetIssue = true;
             showTurnstileIssue('Bot check expired. Please try again.');
-            if (attemptedSubmit && submitButton?.textContent !== 'Sending…') {
+            if (widgetReportEligible && submitButton?.textContent !== 'Sending…') {
               reportWaitlistFaro({ formType, widgetBlocked: true });
             }
           },
@@ -545,21 +542,16 @@ const reachItems: ReachItem[] = [
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       attemptedSubmit = true;
+      widgetReportEligible = false;
       waitlistFaroAttemptPromise = null;
       const payload = buildLeadPayload(readFields());
       applyErrors(payload.errors);
       if (!payload.ok || !payload.value) {
         showFormError('Please fix the highlighted fields and try again.');
-        if (turnstileWidgetIssue) {
-          reportWaitlistFaro({
-            formType,
-            widgetBlocked: true,
-            clientValidationFailed: true,
-          });
-        }
         return;
       }
       hideFormError();
+      widgetReportEligible = true;
       setSubmitting(true);
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -581,6 +573,7 @@ const reachItems: ReachItem[] = [
         if (result.kind === 'success') {
           // Stop widget callbacks (expiry/error on the now-hidden form) from reporting a failure.
           attemptedSubmit = false;
+          widgetReportEligible = false;
           formPanel?.classList.add('hidden');
           successPanel?.classList.remove('hidden');
           hideFormError();
@@ -628,7 +621,7 @@ const reachItems: ReachItem[] = [
 
     resetButton?.addEventListener('click', () => {
       attemptedSubmit = false;
-      turnstileWidgetIssue = false;
+      widgetReportEligible = false;
       waitlistFaroAttemptPromise = null;
       form.reset();
       submissionId = createSubmissionId();

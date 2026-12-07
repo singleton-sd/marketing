@@ -523,6 +523,13 @@ test('LeadForm reports Faro failures for waitlist and contact', () => {
   assert.match(form, /fetchFailed/);
   assert.match(form, /widgetBlocked/);
   assert.match(form, /attemptedSubmit/);
+  assert.match(form, /widgetReportEligible/);
+  assert.match(form, /if \(widgetReportEligible && submitButton/);
+  assert.doesNotMatch(form, /turnstileWidgetIssue/);
+  assert.doesNotMatch(
+    form,
+    /if \(turnstileWidgetIssue\) \{\s*reportWaitlistFaro/,
+  );
   assert.match(
     form,
     /if \(result\.kind === ['"]success['"]\) \{(?:\s*\/\/[^\n]*)?\s*attemptedSubmit = false/,
