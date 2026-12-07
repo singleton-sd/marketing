@@ -55,8 +55,9 @@ function waitlistFailedFromCollectorBody(postData: string | null): string[] {
   }
 }
 
-async function stubFaroCollector(page: Page): Promise<string[]> {
+async function stubFaroCollector(page: Page): Promise<{ events: string[]; posts: string[] }> {
   const events: string[] = [];
+  const posts: string[] = [];
   await page.route(FARO_COLLECTOR, async (route) => {
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({
@@ -69,14 +70,16 @@ async function stubFaroCollector(page: Page): Promise<string[]> {
       });
       return;
     }
-    events.push(...waitlistFailedFromCollectorBody(route.request().postData()));
+    const postData = route.request().postData();
+    if (postData) posts.push(postData);
+    events.push(...waitlistFailedFromCollectorBody(postData));
     await route.fulfill({
       status: 202,
       headers: { 'access-control-allow-origin': '*' },
       body: '',
     });
   });
-  return events;
+  return { events, posts };
 }
 
 async function fillContact(page: Page) {
@@ -299,7 +302,7 @@ test('waitlist form posts product payload and treats function_disabled as unavai
 test('waitlist does not report Faro after a successful submit when Turnstile later expires', async ({
   page,
 }) => {
-  const faroEvents = await stubFaroCollector(page);
+  const { events: faroEvents } = await stubFaroCollector(page);
   await mockLeads(page, async (route) => {
     await route.fulfill({
       status: 202,
@@ -323,7 +326,7 @@ test('waitlist does not report Faro after a successful submit when Turnstile lat
 });
 
 test('waitlist reports three Faro events for three identical failed submits', async ({ page }) => {
-  const faroEvents = await stubFaroCollector(page);
+  const { events: faroEvents } = await stubFaroCollector(page);
   await mockLeads(page, async (route) => {
     await route.fulfill({
       status: 500,
@@ -346,4 +349,52 @@ test('waitlist reports three Faro events for three identical failed submits', as
       timeout: 5_000,
     })
     .toBe(3);
+});
+
+test('waitlist Faro collector page URL has no query, hash, or email', async ({ page }) => {
+  const { events, posts } = await stubFaroCollector(page);
+  await mockLeads(page, async (route) => {
+    await route.fulfill({
+      status: 500,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'upstream_failed' }),
+    });
+  });
+
+  await page.goto('/waitlist/?email=x%40example.com#frag');
+  const button = page.getByRole('button', { name: 'Join waitlist' });
+  await expect(button).toBeEnabled();
+  await fillWaitlist(page);
+  await button.click();
+  await expect(page.getByText('We could not send your message. Please try again shortly.')).toBeVisible();
+  await expect
+    .poll(() => events.filter((event) => event.startsWith('waitlist_submit_failed')).length, {
+      timeout: 5_000,
+    })
+    .toBe(1);
+
+  expect(posts.length).toBeGreaterThan(0);
+  const wire = posts.join('\n');
+  expect(wire).not.toContain('?email=');
+  expect(wire).not.toContain('#frag');
+  expect(wire).not.toContain('x@example.com');
+  expect(wire).not.toContain('x%40example.com');
+
+  const pageUrls: string[] = [];
+  for (const post of posts) {
+    try {
+      const body = JSON.parse(post) as { meta?: { page?: { url?: string } } };
+      if (typeof body.meta?.page?.url === 'string') pageUrls.push(body.meta.page.url);
+    } catch {
+      // ignore non-JSON posts
+    }
+  }
+  expect(pageUrls.length).toBeGreaterThan(0);
+  for (const url of pageUrls) {
+    expect(url).not.toContain('?');
+    expect(url).not.toContain('#');
+    expect(url.toLowerCase()).not.toContain('email');
+    const parsed = new URL(url);
+    expect(url).toBe(parsed.origin + parsed.pathname);
+  }
 });

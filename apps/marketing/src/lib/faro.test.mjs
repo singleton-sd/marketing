@@ -10,6 +10,7 @@ import {
   WAITLIST_SUBMIT_FAILED_EVENT,
   buildFaroInitializeConfig,
   createWaitlistFaroAttempt,
+  faroBeforeSend,
   reportWaitlistSubmitFailed,
   resetFaroForTests,
   resolveFaroAppName,
@@ -317,6 +318,8 @@ test('initializeFaro config keeps only non-persistent SessionInstrumentation', (
     persistent: false,
     samplingRate: 1,
   });
+  assert.equal(typeof config.beforeSend, 'function');
+  assert.equal(config.beforeSend, faroBeforeSend);
   const serialized = JSON.stringify(config);
   assert.equal(serialized.includes('getWebInstrumentations'), false);
   assert.equal('tracesUrl' in config, false);
@@ -336,8 +339,41 @@ test('faro module source does not enable auto-instrumentation', () => {
   assert.match(source, /waitlist_submit_failed/);
   assert.match(source, /dedupe:\s*false/);
   assert.doesNotMatch(source, /dedupe:\s*true/);
+  assert.match(source, /beforeSend/);
+  assert.match(source, /u\.origin \+ u\.pathname/);
   assert.doesNotMatch(source, /['"]waitlist_failed['"]/);
   assert.doesNotMatch(source, /page:\s*['"]test['"]/);
+});
+
+test('faroBeforeSend reduces page URL to origin + pathname', () => {
+  const dirty =
+    'https://www.singletonsd.com/waitlist/?email=x%40example.com#frag';
+  const item = {
+    meta: {
+      page: { url: dirty },
+    },
+  };
+  const result = faroBeforeSend(item);
+  assert.equal(result, item);
+  assert.equal(item.meta.page.url, 'https://www.singletonsd.com/waitlist/');
+  assert.equal(item.meta.page.url.includes('?'), false);
+  assert.equal(item.meta.page.url.includes('#'), false);
+  assert.equal(item.meta.page.url.includes('email'), false);
+  assert.equal(item.meta.page.url.includes('x@example.com'), false);
+  assert.equal(item.meta.page.url.includes('x%40example.com'), false);
+});
+
+test('faroBeforeSend clears an unparseable page URL', () => {
+  const item = { meta: { page: { url: 'not a url' } } };
+  faroBeforeSend(item);
+  assert.equal(item.meta.page.url, '');
+});
+
+test('faroBeforeSend leaves items without a page URL unchanged', () => {
+  const item = { meta: { app: { name: 'x' } } };
+  assert.equal(faroBeforeSend(item), item);
+  assert.deepEqual(item.meta, { app: { name: 'x' } });
+  assert.equal(faroBeforeSend(null), null);
 });
 
 test('initializeFaro throw does not break the report path', async () => {
@@ -410,6 +446,7 @@ test('reportWaitlistSubmitFailed never initialises with production in tests', as
   assert.notEqual(mock.configs[0].app.environment, 'production');
   assert.equal(mock.configs[0].url, FAKE_COLLECTOR_URL);
   assert.notEqual(mock.configs[0].url, DEFAULT_FARO_COLLECTOR_URL);
+  assert.equal(typeof mock.configs[0].beforeSend, 'function');
 });
 
 test('LeadForm waitlist surface reports Faro failures once per attempt', () => {

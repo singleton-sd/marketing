@@ -73,6 +73,23 @@ export function resolveFaroEnvironment(env = readImportMetaEnv()) {
 }
 
 /**
+ * Faro's default page meta sends location.href (query + hash) with every item.
+ * @param {{ meta?: { page?: { url?: string } } } | null} item
+ */
+export function faroBeforeSend(item) {
+  const page = item?.meta?.page;
+  if (page?.url) {
+    try {
+      const u = new URL(page.url);
+      page.url = u.origin + u.pathname;
+    } catch {
+      page.url = '';
+    }
+  }
+  return item;
+}
+
+/**
  * @param {{
  *   url: string;
  *   appName: string;
@@ -88,6 +105,7 @@ export function buildFaroInitializeConfig({ url, appName, environment, SessionIn
       environment,
     },
     instrumentations: [new SessionInstrumentation()],
+    beforeSend: faroBeforeSend,
     sessionTracking: {
       enabled: true,
       persistent: false,
@@ -221,11 +239,13 @@ async function getFaro(deps = {}) {
     // Import SessionInstrumentation + FetchTransport only. The web-sdk
     // browser initialize helper always pulls default web instrumentations
     // (tracing, vitals, console, replay) into the waitlist chunk.
-    const [{ initializeFaro }, { SessionInstrumentation }, { FetchTransport }] = await Promise.all([
-      import('@grafana/faro-core'),
-      import('@grafana/faro-web-sdk/dist/esm/instrumentations/session/instrumentation.js'),
-      import('@grafana/faro-web-sdk/dist/esm/transports/fetch/transport.js'),
-    ]);
+    const [{ initializeFaro }, { SessionInstrumentation }, { FetchTransport }, { createPageMeta }] =
+      await Promise.all([
+        import('@grafana/faro-core'),
+        import('@grafana/faro-web-sdk/dist/esm/instrumentations/session/instrumentation.js'),
+        import('@grafana/faro-web-sdk/dist/esm/transports/fetch/transport.js'),
+        import('@grafana/faro-web-sdk/dist/esm/metas/page/meta.js'),
+      ]);
     const config = buildFaroInitializeConfig({
       url,
       appName,
@@ -234,12 +254,13 @@ async function getFaro(deps = {}) {
     });
     faroInstance = initializeFaro({
       app: config.app,
+      beforeSend: config.beforeSend,
       dedupe: false,
       globalObjectKey: 'faro',
       instrumentations: config.instrumentations,
       internalLoggerLevel: 1,
       isolate: true,
-      metas: [],
+      metas: [createPageMeta()],
       parseStacktrace: () => ({ frames: [] }),
       paused: false,
       preventGlobalExposure: true,
