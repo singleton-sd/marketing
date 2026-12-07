@@ -1,0 +1,1 @@
+import{_ as r}from"./objectSpread2.CYk816RD.js";import{i as n}from"./is.DqexWSf4.js";let a,e;function l({generatePageId:o,initialPageMeta:i}={}){return()=>{const t=location.href;return n(o)&&a!==t&&(a=t,e=o(location)),{page:r(r({url:t},e?{id:e}:{}),i)}}}export{l as createPageMeta};
