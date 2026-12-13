@@ -10,7 +10,6 @@ export const PACKAGE_PREFIX = '@singleton-sd/';
 export const MARKETING_WATCH_PATHS = [
   'apps/marketing',
   'infra/marketing.bicep',
-  'infra/global.bicep',
 ];
 
 /** @typedef {'major' | 'minor' | 'patch'} Increment */

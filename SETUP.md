@@ -26,7 +26,7 @@ records, and Azure SWA deletion order: [`docs/deployment.md`](docs/deployment.md
 | --- | --- |
 | Pages | `gh-pages` branch, custom domain `www.singletonsd.com` |
 | Decap OAuth | `https://api.singletonsd.com` (`v1/cms-auth`) |
-| Global Key Vault | `ssd-global-kv-prod-ae` in `rg-ssd-global` (OAuth / other apps — not Pages) |
+| Global Key Vault | `ssd-global-kv-prod-ae` in `rg-ssd-global` — [singleton-sd/infra](https://github.com/singleton-sd/infra) (`azure/global-kv/global.bicep`; OAuth / other apps — not Pages) |
 | Previous SWA | `ssd-mkt-prod-ae` in `rg-ssd-marketing` — delete last after DNS cutover |
 
 `github-decap-oauth-client-secret` stays in the global vault for `cms-oauth-kit`.

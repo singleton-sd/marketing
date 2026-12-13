@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  MARKETING_WATCH_PATHS,
   deriveIncrement,
   formatGitHubReleaseNotes,
   formatReleaseCommitMessage,
@@ -20,6 +21,12 @@ import {
 } from './git-release.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+test('MARKETING_WATCH_PATHS excludes the migrated global Key Vault', () => {
+  assert.ok(MARKETING_WATCH_PATHS.includes('apps/marketing'));
+  assert.ok(MARKETING_WATCH_PATHS.includes('infra/marketing.bicep'));
+  assert.ok(!MARKETING_WATCH_PATHS.includes('infra/global.bicep'));
+});
 
 test('parseReleaseTag accepts package tags only', () => {
   assert.deepEqual(parseReleaseTag('@singleton-sd/marketing@0.7.1'), {
