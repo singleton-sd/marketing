@@ -19,6 +19,7 @@ import { join, relative } from 'node:path';
 import semver from 'semver';
 import { CLIENT_CHANGELOG_TARGETS, updateClientChangelogs } from './client-changelog.mjs';
 import {
+  MARKETING_WATCH_PATHS,
   PACKAGE_PREFIX,
   PRODUCT,
   ROOT,
@@ -127,14 +128,11 @@ function commitForTag(tag) {
  * @returns {string[]}
  */
 function watchPathsFor(pkg) {
-  const rel = relative(ROOT, pkg.path).replace(/\\/g, '/');
-  const paths = [rel];
-
   if (pkg.name === PRODUCT) {
-    paths.push('infra/marketing.bicep', 'infra/global.bicep');
+    return [...MARKETING_WATCH_PATHS];
   }
 
-  return paths;
+  return [relative(ROOT, pkg.path).replace(/\\/g, '/')];
 }
 
 /**

@@ -110,9 +110,10 @@ redirects the apex to www once both record sets exist.
    GitHub Pages IPs; HTTPS 200 on www; apex redirects to www.
 7. **Last:** delete Azure SWA `ssd-mkt-prod-ae` in `rg-ssd-marketing` (and the
    Key Vault secret `swa-marketing-deployment-token` if unused). Do **not**
-   delete `rg-ssd-global`, `ssd-global-kv-prod-ae`, or the CMS auth
-   gateway at `api.singletonsd.com`. **Do not delete Azure resources
-   from an agent.**
+   delete `rg-ssd-global` / `ssd-global-kv-prod-ae` (managed in
+   [singleton-sd/infra](https://github.com/singleton-sd/infra) at
+   `azure/global-kv/global.bicep`), or the CMS auth gateway at
+   `api.singletonsd.com`. **Do not delete Azure resources from an agent.**
 
 ## SWA behaviours vs GitHub Pages
 

@@ -14,7 +14,7 @@ Locked stack for `singletonsd.com` (GitHub Pages at `www.singletonsd.com`).
 | CMS | Decap at `/admin` |
 | OAuth | API gateway `https://api.singletonsd.com` (`v1/cms-auth`) |
 | Host | GitHub Pages (`www.singletonsd.com`) |
-| Secrets | Global KV `ssd-global-kv-prod-ae` (OAuth Function — not Pages) |
+| Secrets | Global KV `ssd-global-kv-prod-ae` in [singleton-sd/infra](https://github.com/singleton-sd/infra) (`azure/global-kv/global.bicep`; OAuth Function — not Pages) |
 
 ## Decap `/admin` auth
 
