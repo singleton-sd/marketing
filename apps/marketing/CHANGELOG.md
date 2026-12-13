@@ -2,6 +2,64 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.8.0 — 2026-12-13
+
+### New
+
+- adopt tokens 1.8.0 and webfonts
+
+  Pin @singleton-sd/tokens to 1.8.0 after confirming it in the
+
+- default marketing to dark
+
+  Server-render data-theme="dark" so first paint is dark.
+
+- wire forms to /v1/leads
+
+  ClickUp AI-106. Browser POST JSON to api.singletonsd.com/v1/leads
+
+### Fixed
+
+- Address CodeRabbit review nits
+
+  Pin first-party Pages actions, re-check PR state before
+
+- AA footer inverse hover
+
+  hover:text-link-hover on bg-inverse fails AA (1.29:1 dark,
+
+- emit control-border utility
+
+  Move the control colour onto theme.extend.borderColor so
+
+- tighten dark-theme smoke check
+
+  Inspect data-theme on the document <html> tag so comments and
+
+- restore App-pushed release bumps
+
+  Releases commit version and CHANGELOG to main as the
+
+- confirm GitHub Release on tag retry
+
+  If the tag is already on HEAD, complete or confirm the GitHub
+
+- tag-only releases without pushing main
+
+  The CodeRabbit ruleset rejects direct pushes to main (GH013).
+
+- use 503-specific retry copy
+
+  Keep "Too many requests" for 429. 503 with Retry-After now
+
+- polish Turnstile and Retry-After
+
+  Clear failed/expired bot-check wording after a 403
+
+- gate submit and allow newlines
+
+  Disable submit until Turnstile succeeds so a no-JS GET cannot
+
 ## 0.7.1 — 2026-11-11
 
 ### Fixed

@@ -2,6 +2,77 @@
   "product": "@singleton-sd/marketing",
   "releases": [
     {
+      "version": "0.8.0",
+      "date": "2026-12-13",
+      "changes": [
+        {
+          "type": "New",
+          "summary": "adopt tokens 1.8.0 and webfonts",
+          "reason": "Pin @singleton-sd/tokens to 1.8.0 after confirming it in the"
+        },
+        {
+          "type": "New",
+          "summary": "default marketing to dark",
+          "reason": "Server-render data-theme=\"dark\" so first paint is dark."
+        },
+        {
+          "type": "New",
+          "summary": "wire forms to /v1/leads",
+          "reason": "ClickUp AI-106. Browser POST JSON to api.singletonsd.com/v1/leads"
+        },
+        {
+          "type": "Fixed",
+          "summary": "Address CodeRabbit review nits",
+          "reason": "Pin first-party Pages actions, re-check PR state before"
+        },
+        {
+          "type": "Fixed",
+          "summary": "AA footer inverse hover",
+          "reason": "hover:text-link-hover on bg-inverse fails AA (1.29:1 dark,"
+        },
+        {
+          "type": "Fixed",
+          "summary": "emit control-border utility",
+          "reason": "Move the control colour onto theme.extend.borderColor so"
+        },
+        {
+          "type": "Fixed",
+          "summary": "tighten dark-theme smoke check",
+          "reason": "Inspect data-theme on the document <html> tag so comments and"
+        },
+        {
+          "type": "Fixed",
+          "summary": "restore App-pushed release bumps",
+          "reason": "Releases commit version and CHANGELOG to main as the"
+        },
+        {
+          "type": "Fixed",
+          "summary": "confirm GitHub Release on tag retry",
+          "reason": "If the tag is already on HEAD, complete or confirm the GitHub"
+        },
+        {
+          "type": "Fixed",
+          "summary": "tag-only releases without pushing main",
+          "reason": "The CodeRabbit ruleset rejects direct pushes to main (GH013)."
+        },
+        {
+          "type": "Fixed",
+          "summary": "use 503-specific retry copy",
+          "reason": "Keep \"Too many requests\" for 429. 503 with Retry-After now"
+        },
+        {
+          "type": "Fixed",
+          "summary": "polish Turnstile and Retry-After",
+          "reason": "Clear failed/expired bot-check wording after a 403"
+        },
+        {
+          "type": "Fixed",
+          "summary": "gate submit and allow newlines",
+          "reason": "Disable submit until Turnstile succeeds so a no-JS GET cannot"
+        }
+      ]
+    },
+    {
       "version": "0.7.1",
       "date": "2026-11-11",
       "changes": [
