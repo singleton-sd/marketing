@@ -7,6 +7,8 @@
 
 export const DEFAULT_LEADS_API_URL = 'https://api.singletonsd.com/v1/leads';
 
+export const FETCH_TIMEOUT_MS = 15_000;
+
 /** Origins this site may send. Must match the browser Origin (www/apex pair). */
 export const COMPANY_SOURCE_SITES = [
   'https://www.singletonsd.com',
@@ -539,5 +541,65 @@ export function leadRequestHeaders() {
   return {
     'Content-Type': 'application/json',
     Accept: 'application/json',
+  };
+}
+
+/**
+ * @param {unknown} err
+ * @returns {string}
+ */
+function errorName(err) {
+  if (typeof err === 'object' && err !== null && 'name' in err) {
+    const name = /** @type {{ name?: unknown }} */ (err).name;
+    return typeof name === 'string' ? name : '';
+  }
+  return '';
+}
+
+/**
+ * Timeout marker for the lead POST. Treats TimeoutError and AbortError,
+ * including when those names sit on `error.cause`.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isLeadTimeoutError(err) {
+  const name = errorName(err);
+  if (name === 'TimeoutError' || name === 'AbortError') {
+    return true;
+  }
+  if (typeof err === 'object' && err !== null && 'cause' in err) {
+    const causeName = errorName(/** @type {{ cause?: unknown }} */ (err).cause);
+    return causeName === 'TimeoutError' || causeName === 'AbortError';
+  }
+  return false;
+}
+
+/**
+ * Abort the lead POST after `ms`. Uses `AbortSignal.timeout` when present;
+ * otherwise an AbortController plus a timer that aborts with TimeoutError.
+ * The returned signal is always an AbortSignal, never null.
+ *
+ * @param {number} ms
+ * @returns {{ signal: AbortSignal; clear: () => void }}
+ */
+export function leadTimeoutSignal(ms) {
+  if (typeof AbortSignal.timeout === 'function') {
+    return {
+      signal: AbortSignal.timeout(ms),
+      clear() {},
+    };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    controller.abort(new DOMException('Timeout', 'TimeoutError'));
+  }, ms);
+
+  return {
+    signal: controller.signal,
+    clear() {
+      clearTimeout(timeoutId);
+    },
   };
 }
