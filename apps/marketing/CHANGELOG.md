@@ -2,6 +2,14 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.9.0 — 2026-12-15
+
+### New
+
+- company form Faro via analytics-kit
+
+  Report waitlist and contact submit failures through
+
 ## 0.8.0 — 2026-12-13
 
 ### New

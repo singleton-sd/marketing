@@ -2,6 +2,17 @@
   "product": "@singleton-sd/marketing",
   "releases": [
     {
+      "version": "0.9.0",
+      "date": "2026-12-15",
+      "changes": [
+        {
+          "type": "New",
+          "summary": "company form Faro via analytics-kit",
+          "reason": "Report waitlist and contact submit failures through"
+        }
+      ]
+    },
+    {
       "version": "0.8.0",
       "date": "2026-12-13",
       "changes": [
