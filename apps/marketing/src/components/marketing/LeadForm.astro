@@ -283,20 +283,37 @@ const reachItems: ReachItem[] = [
   </PageContainer>
 </section>
 
-<script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script
+  is:inline
+  data-lead-turnstile-script
+  src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+  async
+  defer
+></script>
 
 <script>
   import {
+    createTurnstileFailureGate,
+    mapStatusToKind,
+    reportFormSubmitFailed,
+  } from '@singleton-sd/analytics-kit';
+  import {
+    CONTACT_FARO_PAGE,
+    WAITLIST_FARO_PAGE,
+  } from '../../lib/faro-config.mjs';
+  import {
+    FETCH_TIMEOUT_MS,
     GENERIC_RETRY,
     TEMP_UNAVAILABLE,
     buildLeadPayload,
     createSubmissionId,
     interpretLeadResponse,
+    isLeadTimeoutError,
     leadRequestHeaders,
+    leadTimeoutSignal,
     resolveLeadsApiUrl,
   } from '../../lib/lead-form.mjs';
 
-  const FETCH_TIMEOUT_MS = 15_000;
   const TURNSTILE_WAIT_MS = 15_000;
 
   type TurnstileApi = {
@@ -387,6 +404,30 @@ const reachItems: ReachItem[] = [
     let turnstileToken = '';
     let widgetId: string | undefined;
     let attemptedSubmit = false;
+    let submitFailedReported = false;
+    const faroPage = formType === 'waitlist' ? WAITLIST_FARO_PAGE : CONTACT_FARO_PAGE;
+
+    function reportSubmitFailed(kind: 'network' | 'rate_limit' | 'validation' | 'server' | 'turnstile', status: number) {
+      if (submitFailedReported) return;
+      submitFailedReported = true;
+      try {
+        reportFormSubmitFailed(formType, { kind, page: faroPage, status });
+      } catch {
+        // Faro must never break form submit.
+      }
+    }
+
+    const turnstileGate = createTurnstileFailureGate({
+      onFailure: () => {
+        reportSubmitFailed('turnstile', 0);
+      },
+    });
+    const turnstileScript = document.querySelector(
+      'script[data-lead-turnstile-script], script[src*="challenges.cloudflare.com/turnstile"]',
+    );
+    if (turnstileScript) {
+      turnstileGate.watchScript(turnstileScript);
+    }
 
     const named = (name: string) => form.elements.namedItem(name);
 
@@ -496,12 +537,19 @@ const reachItems: ReachItem[] = [
           },
           'error-callback': () => {
             showTurnstileIssue('Bot check failed. Please try again.');
+            if (submitButton?.textContent !== 'Sending…') {
+              turnstileGate.onWidgetError();
+            }
           },
           'expired-callback': () => {
             showTurnstileIssue('Bot check expired. Please try again.');
+            if (submitButton?.textContent !== 'Sending…') {
+              turnstileGate.onWidgetExpired();
+            }
           },
         });
       } catch {
+        turnstileGate.onScriptLoadError();
         showFormError('Bot verification is temporarily unavailable. Please try again later.');
         if (submitButton) submitButton.disabled = true;
       }
@@ -513,6 +561,8 @@ const reachItems: ReachItem[] = [
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       attemptedSubmit = true;
+      submitFailedReported = false;
+      turnstileGate.settle();
       const payload = buildLeadPayload(readFields());
       applyErrors(payload.errors);
       if (!payload.ok || !payload.value) {
@@ -520,15 +570,17 @@ const reachItems: ReachItem[] = [
         return;
       }
       hideFormError();
+      if (!turnstileGate.beginAttempt()) {
+        return;
+      }
       setSubmitting(true);
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      const timeout = leadTimeoutSignal(FETCH_TIMEOUT_MS);
       try {
         const response = await fetch(apiUrl, {
           method: 'POST',
           headers: leadRequestHeaders(),
           credentials: 'omit',
-          signal: controller.signal,
+          signal: timeout.signal,
           body: JSON.stringify(payload.value),
         });
         let body: unknown = null;
@@ -539,21 +591,31 @@ const reachItems: ReachItem[] = [
         }
         const result = interpretLeadResponse(response.status, body, response.headers);
         if (result.kind === 'success') {
+          attemptedSubmit = false;
+          turnstileGate.settle();
           formPanel?.classList.add('hidden');
           successPanel?.classList.remove('hidden');
           hideFormError();
           if (successPanel instanceof HTMLElement) successPanel.focus();
           return;
         }
+        let errorCode = '';
+        if (body && typeof body === 'object' && !Array.isArray(body)) {
+          const code = (body as { error?: unknown }).error;
+          if (typeof code === 'string') errorCode = code;
+        }
+        reportSubmitFailed(mapStatusToKind(response.status, errorCode), response.status);
         applyErrors(result.fieldErrors);
         showFormError(result.message);
         resetTurnstile();
       } catch (err) {
-        const timedOut = err instanceof DOMException && err.name === 'AbortError';
+        const timedOut = isLeadTimeoutError(err);
         showFormError(timedOut ? TEMP_UNAVAILABLE : GENERIC_RETRY);
+        reportSubmitFailed('network', 0);
         resetTurnstile();
       } finally {
-        window.clearTimeout(timeoutId);
+        timeout.clear();
+        turnstileGate.settle();
         setSubmitting(false);
         if (!turnstileToken && submitButton) submitButton.disabled = true;
       }
@@ -579,6 +641,8 @@ const reachItems: ReachItem[] = [
 
     resetButton?.addEventListener('click', () => {
       attemptedSubmit = false;
+      submitFailedReported = false;
+      turnstileGate.settle();
       form.reset();
       submissionId = createSubmissionId();
       applyErrors({});

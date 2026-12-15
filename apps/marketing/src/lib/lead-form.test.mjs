@@ -8,6 +8,7 @@ import {
   CONSENT_TEXT_VERSION,
   DEFAULT_LEADS_API_URL,
   DEFAULT_SOURCE_SITE,
+  FETCH_TIMEOUT_MS,
   FIELD_MESSAGES,
   GENERIC_RETRY,
   LEAD_LIMITS,
@@ -18,6 +19,8 @@ import {
   createSubmissionId,
   fieldErrorsFromApiBody,
   interpretLeadResponse,
+  isLeadTimeoutError,
+  leadTimeoutSignal,
   parseRetryAfterSeconds,
   resolveLeadsApiUrl,
   resolveSourcePage,
@@ -330,4 +333,110 @@ test('site is published at www.singletonsd.com with apex on the certificate pair
   assert.equal(cname, 'www.singletonsd.com');
   assert.match(astro, /site:\s*'https:\/\/www\.singletonsd\.com'/);
   assert.match(site, /SITE_ORIGIN = 'https:\/\/www\.singletonsd\.com'/);
+});
+
+test('leadTimeoutSignal uses AbortSignal.timeout and never returns null', () => {
+  assert.equal(FETCH_TIMEOUT_MS, 15_000);
+  assert.equal(typeof AbortSignal.timeout, 'function');
+  const timeout = leadTimeoutSignal(FETCH_TIMEOUT_MS);
+  assert.equal(timeout.signal instanceof AbortSignal, true);
+  assert.notEqual(timeout.signal, null);
+  timeout.clear();
+});
+
+test('fallback timeout aborts with TimeoutError when AbortSignal.timeout is missing', async () => {
+  const originalTimeout = AbortSignal.timeout;
+  Object.defineProperty(AbortSignal, 'timeout', {
+    configurable: true,
+    writable: true,
+    value: undefined,
+  });
+  assert.notEqual(typeof AbortSignal.timeout, 'function');
+
+  try {
+    const timeout = leadTimeoutSignal(20);
+    assert.equal(timeout.signal instanceof AbortSignal, true);
+    assert.notEqual(timeout.signal, null);
+    await new Promise((resolve) => {
+      if (timeout.signal.aborted) {
+        resolve();
+        return;
+      }
+      timeout.signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    assert.equal(timeout.signal.aborted, true);
+    assert.equal(timeout.signal.reason?.name, 'TimeoutError');
+  } finally {
+    Object.defineProperty(AbortSignal, 'timeout', {
+      configurable: true,
+      writable: true,
+      value: originalTimeout,
+    });
+  }
+});
+
+test('fallback timer is cleared after success and failure so the signal is not aborted', async () => {
+  const originalTimeout = AbortSignal.timeout;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
+  /** @type {unknown[]} */
+  const scheduledIds = [];
+  /** @type {unknown[]} */
+  const clearedIds = [];
+
+  Object.defineProperty(AbortSignal, 'timeout', {
+    configurable: true,
+    writable: true,
+    value: undefined,
+  });
+  globalThis.setTimeout = (handler, ms, ...args) => {
+    const id = originalSetTimeout(handler, ms, ...args);
+    scheduledIds.push(id);
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    clearedIds.push(id);
+    return originalClearTimeout(id);
+  };
+
+  try {
+    async function runAttempt(outcome) {
+      const timeout = leadTimeoutSignal(80);
+      const id = scheduledIds.at(-1);
+      try {
+        if (outcome === 'failure') {
+          throw new Error('network');
+        }
+        return 'ok';
+      } catch {
+        return 'failed';
+      } finally {
+        timeout.clear();
+        assert.equal(clearedIds.includes(id), true, `timer ${String(id)} was not cleared`);
+        await new Promise((resolve) => originalSetTimeout(resolve, 30));
+        assert.equal(timeout.signal.aborted, false);
+      }
+    }
+
+    assert.equal(await runAttempt('success'), 'ok');
+    assert.equal(await runAttempt('failure'), 'failed');
+  } finally {
+    Object.defineProperty(AbortSignal, 'timeout', {
+      configurable: true,
+      writable: true,
+      value: originalTimeout,
+    });
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
+  }
+});
+
+test('isLeadTimeoutError treats TimeoutError, AbortError, and TimeoutError on cause', () => {
+  assert.equal(isLeadTimeoutError(new DOMException('Timeout', 'TimeoutError')), true);
+  assert.equal(isLeadTimeoutError(new DOMException('Aborted', 'AbortError')), true);
+  assert.equal(
+    isLeadTimeoutError(new Error('fetch failed', { cause: new DOMException('Timeout', 'TimeoutError') })),
+    true,
+  );
+  assert.equal(isLeadTimeoutError(new TypeError('Failed to fetch')), false);
 });
