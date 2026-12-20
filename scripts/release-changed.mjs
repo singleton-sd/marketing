@@ -12,10 +12,20 @@
  * Usage:
  *   node scripts/release-changed.mjs           # dry-run
  *   node scripts/release-changed.mjs --ci      # bump, commit, tag, push, GitHub Release
+ *   node scripts/release-changed.mjs --prepare <dir>
+ *
+ * `--prepare <dir>` (release.yml prepare job, no credentials) plans exactly as
+ * `--ci` does, on the checked-out commit, and makes the release commit and
+ * annotated tags locally. It pushes nothing and creates no GitHub Release. It
+ * writes `plan.json` ({ source, release, targets }), `release.bundle` (the
+ * commit and tags) and `notes/<n>.md` (GitHub Release notes per target) to
+ * <dir> for release.yml's push job, which checks them without running any
+ * repo code. `confirm` targets are existing release commits whose tag or
+ * GitHub Release is missing.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import semver from 'semver';
 import { CLIENT_CHANGELOG_TARGETS, updateClientChangelogs } from './client-changelog.mjs';
 import {
@@ -42,6 +52,31 @@ import {
 } from './git-release.mjs';
 
 const CI = process.argv.includes('--ci');
+const PREPARE_INDEX = process.argv.indexOf('--prepare');
+const PREPARE = PREPARE_INDEX !== -1;
+const PREPARE_DIR = PREPARE ? process.argv[PREPARE_INDEX + 1] : undefined;
+
+/**
+ * Prepare-mode plan for release.yml's push job.
+ * @type {{ source: string, release: string | null, targets: { kind: 'release' | 'confirm', tag: string, sha: string | null, notes: string }[] }}
+ */
+const prepared = { source: '', release: null, targets: [] };
+
+function writePrepared() {
+  const out = resolve(PREPARE_DIR);
+  mkdirSync(join(out, 'notes'), { recursive: true });
+  const targets = prepared.targets.map((target, index) => {
+    const notes = `notes/${index}.md`;
+    writeFileSync(join(out, notes), target.notes.endsWith('\n') ? target.notes : `${target.notes}\n`);
+    return { kind: target.kind, tag: target.tag, sha: target.sha, notes };
+  });
+  const plan = { source: prepared.source, release: prepared.release, targets };
+  writeFileSync(join(out, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
+  if (prepared.release) {
+    const tags = prepared.targets.filter((target) => target.kind === 'release').map((target) => `refs/tags/${target.tag}`);
+    runGit(['bundle', 'create', join(out, 'release.bundle'), ...tags, `^${prepared.source}`]);
+  }
+}
 
 /** @typedef {'major' | 'minor' | 'patch'} Increment */
 
@@ -268,6 +303,13 @@ function notesForPackage(pkg, tags) {
  * @param {string[]} tags
  */
 function confirmExistingPublication(packages, tags) {
+  if (PREPARE) {
+    for (const pkg of packages) {
+      prepared.targets.push({ kind: 'confirm', tag: pkg.tag, sha: pkg.sha, notes: notesForPackage(pkg, tags) });
+    }
+    return true;
+  }
+
   if (!CI) {
     console.log('Would confirm tags and GitHub Releases:');
     for (const pkg of packages) {
@@ -301,7 +343,7 @@ function retryExistingPublicationIfNeeded(tags, headSha, headMessage) {
     lastTagShaFor: (tag) => commitForTag(tag),
     headSha,
     headMessage,
-    githubReleaseMissingFor: CI ? (tag) => !githubReleaseExists(tag) : undefined,
+    githubReleaseMissingFor: CI || PREPARE ? (tag) => !githubReleaseExists(tag) : undefined,
   });
   if (targets.length === 0) return 'none';
   confirmExistingPublication(targets, tags);
@@ -311,6 +353,9 @@ function retryExistingPublicationIfNeeded(tags, headSha, headMessage) {
 }
 
 function main() {
+  if (PREPARE && !PREPARE_DIR) {
+    throw new Error('--prepare needs an output directory.');
+  }
   if (CI) {
     syncToOriginMain();
   }
@@ -319,6 +364,7 @@ function main() {
   const headSha = runGit(['rev-parse', 'HEAD']);
   const headMessage = runGit(['log', '-1', '--format=%B']);
 
+  prepared.source = headSha;
   const retry = retryExistingPublicationIfNeeded(tags, headSha, headMessage);
   if (retry === 'stop') {
     return;
@@ -365,12 +411,12 @@ function main() {
     return;
   }
 
-  console.log(CI ? 'Releasing:' : 'Dry-run — would release:');
+  console.log(CI || PREPARE ? 'Releasing:' : 'Dry-run — would release:');
   for (const release of releases) {
     console.log(`  ${release.name}: ${release.version} → ${release.next} (${release.increment}) [${release.tag}]`);
   }
 
-  if (!CI) {
+  if (!CI && !PREPARE) {
     console.log('\nRe-run with --ci to bump, commit, tag, push, and publish GitHub Releases.');
     console.log('\nNotes:\n');
     for (const release of releases) {
@@ -400,6 +446,22 @@ function main() {
     env: { ...process.env, HUSKY: '0' },
   });
 
+  if (PREPARE) {
+    prepared.release = runGit(['rev-parse', 'HEAD']);
+    for (const release of releases) {
+      if (commitForTag(release.tag)) throw new Error(`Tag ${release.tag} already exists.`);
+      runGit(['tag', '-a', release.tag, '-m', release.tag]);
+      prepared.targets.push({
+        kind: 'release',
+        tag: release.tag,
+        sha: null,
+        notes: formatGitHubReleaseNotes(release.next, release.messages, release.increment),
+      });
+    }
+    console.log(`Prepared ${releases.map((release) => release.tag).join(', ')} (not pushed).`);
+    return;
+  }
+
   const releaseSha = pushCommitToMain();
 
   for (const release of releases) {
@@ -417,3 +479,6 @@ function main() {
 }
 
 main();
+if (PREPARE) {
+  writePrepared();
+}
