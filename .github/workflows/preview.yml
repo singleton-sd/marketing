@@ -3,9 +3,11 @@
 # (split read-only build from App-token deploy; this site has no visual-review).
 #
 # Build runs PR-controlled install/test/build with contents:read and no
-# persisted credentials. Publish/cleanup mint the singleton-release App token
-# as their last step before rossjrw/pr-preview-action and never fall back to
-# GITHUB_TOKEN. Sticky comments keep GITHUB_TOKEN with pull-requests: write.
+# persisted credentials. Publish/cleanup run no PR code and push to gh-pages
+# with a job-scoped GITHUB_TOKEN (contents: write on those two jobs only), a
+# narrow exception to the read-only GITHUB_TOKEN rule approved on
+# singleton-sd/.github#110: a pull_request run cannot use the main-only release
+# App credential. Sticky comments keep GITHUB_TOKEN with pull-requests: write.
 name: Deploy pull request preview
 
 on:
@@ -93,6 +95,8 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(fromJSON('["opened","reopened","synchronize"]'), github.event.action)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # gh-pages PR preview push with job-scoped GITHUB_TOKEN (.github#110)
     name: Publish GitHub Pages preview
     concurrency:
       group: pages-publish
@@ -111,21 +115,12 @@ jobs:
           name: ${{ env.PREVIEW_DIST_NAME }}
           path: apps/marketing/dist
 
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        id: app-token
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: singleton-sd
-          repositories: marketing
-          permission-contents: write
-
       - name: Deploy preview
         id: preview
         continue-on-error: true
         uses: rossjrw/pr-preview-action@ffa7509e91a3ec8dfc2e5536c4d5c1acdf7a6de9 # v1.8.1
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ github.token }}
           source-dir: apps/marketing/dist
           preview-branch: gh-pages
           pages-base-url: https://www.singletonsd.com
@@ -136,7 +131,7 @@ jobs:
         if: steps.preview.outcome == 'failure'
         uses: rossjrw/pr-preview-action@ffa7509e91a3ec8dfc2e5536c4d5c1acdf7a6de9 # v1.8.1
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ github.token }}
           source-dir: apps/marketing/dist
           preview-branch: gh-pages
           pages-base-url: https://www.singletonsd.com
@@ -202,7 +197,7 @@ jobs:
       group: pages-publish
       cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write # gh-pages PR preview push with job-scoped GITHUB_TOKEN (.github#110)
       pull-requests: read
     steps:
       - name: Check out repository
@@ -225,23 +220,13 @@ jobs:
               core.info(`PR is ${data.state}; skipping preview removal.`);
             }
 
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        if: steps.pr_state.outputs.closed == 'true'
-        id: app-token
-        with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: singleton-sd
-          repositories: marketing
-          permission-contents: write
-
       - name: Remove preview
         id: remove_preview
         if: steps.pr_state.outputs.closed == 'true'
         continue-on-error: true
         uses: rossjrw/pr-preview-action@ffa7509e91a3ec8dfc2e5536c4d5c1acdf7a6de9 # v1.8.1
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ github.token }}
           action: remove
           source-dir: apps/marketing/dist
           preview-branch: gh-pages
@@ -253,7 +238,7 @@ jobs:
         if: steps.pr_state.outputs.closed == 'true' && steps.remove_preview.outcome == 'failure'
         uses: rossjrw/pr-preview-action@ffa7509e91a3ec8dfc2e5536c4d5c1acdf7a6de9 # v1.8.1
         with:
-          token: ${{ steps.app-token.outputs.token }}
+          token: ${{ github.token }}
           action: remove
           source-dir: apps/marketing/dist
           preview-branch: gh-pages

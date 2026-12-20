@@ -9,10 +9,12 @@
 Decap GitHub OAuth is served by the API gateway
 (`https://api.singletonsd.com/v1/cms-auth`), not this repository.
 
-`gh-pages` pushes mint the singleton-release GitHub App token
+Production `gh-pages` pushes mint the singleton-release GitHub App token
 (`vars.RELEASE_APP_ID` + `secrets.RELEASE_APP_PRIVATE_KEY`) in a deploy job
-that does not run install/build. There is no `GITHUB_TOKEN` fallback on the
-push path. Sticky PR comments still use `GITHUB_TOKEN`.
+that does not run install/build, with no `GITHUB_TOKEN` fallback. PR preview
+publish/cleanup jobs push with a job-scoped `GITHUB_TOKEN` (`contents: write`
+on those jobs only; a pull_request run cannot use the main-only release
+credential, singleton-sd/.github#110). Sticky PR comments use `GITHUB_TOKEN`.
 
 Releases use the same App (`vars.RELEASE_APP_ID` +
 `secrets.RELEASE_APP_PRIVATE_KEY`) to commit version bumps and tags. The
