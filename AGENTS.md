@@ -31,9 +31,12 @@ Azure resources from an agent. See [`docs/deployment.md`](docs/deployment.md).
 
 - Feature branches: `feature/MKT-<n>-<kebab>` in a worktree when possible
 - Human PRs get Pages previews from `.github/workflows/preview.yml`
-- Never add extra hosting secrets. `gh-pages` pushes and release commits mint
-  the singleton-release GitHub App token (`vars.RELEASE_APP_ID` +
-  `secrets.RELEASE_APP_PRIVATE_KEY`); do not fall back to `GITHUB_TOKEN` or a PAT
+- Never add extra hosting secrets. Production `gh-pages` pushes and release
+  commits mint the singleton-release GitHub App token; do not fall back to
+  `GITHUB_TOKEN` or a PAT there. The one exception: PR preview publish/cleanup
+  push with a job-scoped `GITHUB_TOKEN` (`contents: write`), because a
+  pull_request run cannot use the main-only release credential
+  (singleton-sd/.github#110)
 
 ## Sources of truth (poc)
 
