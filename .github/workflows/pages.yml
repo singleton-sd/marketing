@@ -3,8 +3,9 @@
 #
 # Build is unauthenticated (contents: read, no secrets). Deploy checks out
 # for JamesIves (needs a git directory), downloads dist, then mints the
-# singleton-release App token as its last setup step and deploys with that
-# token only — never GITHUB_TOKEN.
+# singleton-release App token (key read from Key Vault over GitHub OIDC via
+# singleton-sd/.github/actions/release-app-token) as its last setup step and
+# deploys with that token only — never GITHUB_TOKEN.
 name: Deploy production GitHub Pages
 
 on:
@@ -88,6 +89,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     name: Deploy production GitHub Pages
+    permissions:
+      contents: read
+      id-token: write # Azure OIDC for the release App key (.github#110); this job runs no repo code
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -100,14 +104,18 @@ jobs:
           name: pages-dist
           path: apps/marketing/dist
 
-      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      # Key from Key Vault over GitHub OIDC (main-only credential); the repo
+      # secret is only a fallback while .github#110 rolls out.
+      - name: Mint singleton-release App token
         id: app-token
+        uses: singleton-sd/.github/actions/release-app-token@v1
         with:
           app-id: ${{ vars.RELEASE_APP_ID }}
+          azure-client-id: ${{ vars.AZURE_RELEASE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          key-vault-name: ${{ vars.AZURE_RELEASE_KEY_VAULT_NAME }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          owner: singleton-sd
-          repositories: marketing
-          permission-contents: write
 
       - name: Deploy production site
         uses: JamesIves/github-pages-deploy-action@d92aa235d04922e8f08b40ce78cc5442fcfbfa2f # v4.8.0
