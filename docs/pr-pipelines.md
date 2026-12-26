@@ -6,7 +6,7 @@
 | `preview.yml` | pull_request | Read-only build with `PREVIEW_BASE_PATH=/pr-preview/pr-<n>/`, then publish to `gh-pages` + sticky comment |
 | `release.yml` | push `main` | Path-aware package bump: `prepare` (no credentials) commits and tags locally, `push` (no repo code) verifies and pushes as the singleton-release GitHub App, `dispatch` starts `pages.yml` |
 
-Decap GitHub OAuth is served by the API gateway
+CMS GitHub OAuth is served by the API gateway
 (`https://api.singletonsd.com/v1/cms-auth`), not this repository.
 
 Production `gh-pages` pushes mint the singleton-release GitHub App token

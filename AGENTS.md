@@ -17,7 +17,7 @@ ClickUp tickets must include `[repo=singleton-sd/marketing]`.
 | Layer | Choice |
 | --- | --- |
 | Site | Astro SSG (`apps/marketing`) |
-| CMS | Decap at `/admin` (GitHub backend) |
+| CMS | Sveltia CMS at `/admin` (GitHub backend) |
 | OAuth | API gateway `https://api.singletonsd.com` (`v1/cms-auth`) |
 | Host | GitHub Pages (`www.singletonsd.com`, CNAME `singleton-sd.github.io`) |
 | Preview | `/pr-preview/pr-<number>/` on the same custom domain |
@@ -72,7 +72,7 @@ Branch names: `feature/MKT-<n>-slug`, `hotfix/MKT-<n>-slug`, `release/vX.Y.Z`, o
 Package tags: `@singleton-sd/marketing@x.y.z`. The singleton-release GitHub App
 commits `chore(release): vX.Y.Z [skip ci]` to `main`.
 
-Decap `/admin` login uses the API gateway
+CMS `/admin` login uses the API gateway
 (`https://api.singletonsd.com/v1/cms-auth/auth`). Callback is
 `https://api.singletonsd.com/v1/cms-auth/callback` (server-side).
 Add origins or deploy CMS auth only on the gateway — not here.

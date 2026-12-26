@@ -1,7 +1,6 @@
 /* global window, document, CMS, createClass, h, MutationObserver */
 /**
- * Official Decap preview customization:
- * https://decapcms.org/docs/customization/
+ * Preview of the pages in Sveltia CMS, with its Decap-compatible API.
  *
  * Mirrors live templates:
  * - home → apps/marketing/src/pages/index.astro

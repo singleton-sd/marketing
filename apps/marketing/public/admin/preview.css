@@ -6,7 +6,10 @@
  * :root even before admin-preview.js stamps [data-theme='dark'].
  */
 @import url('./vendor/tokens-root-dark.css');
-@import url('https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-sans@5.3.0/index.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/400.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/500.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/600.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/700.css');
 
 :root {
   --pk-bg: var(--ssd-color-background-default);
@@ -133,7 +136,7 @@ body {
   margin: 0 0 0.75rem;
 }
 
-/* Decap markdown widget injects light-theme colors — force product contrast. */
+/* Product contrast for everything in the preview. */
 .pk-preview,
 .pk-preview .pk-preview__body,
 .pk-preview .pk-preview__body p,
@@ -189,4 +192,14 @@ code {
   color: var(--pk-accent);
   padding: 0.1em 0.35em;
   border-radius: 0.25rem;
+}
+
+/*
+ * Sveltia shows each line end in the Markdown as a line break; the site shows a
+ * space. An image as wide as a space replaces the break. Where a browser does not
+ * support that, the break stays.
+ * It can't tell a hard break from a line end, so the preview hides those too.
+ */
+.pk-preview .pk-preview__body br {
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='1'/%3E");
 }
