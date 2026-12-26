@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: Privacy Policy for singletonsd.com
-updated: '14 November 2026'
+updated: '26 December 2026'
 ---
 
 <p class="callout">
@@ -26,7 +26,7 @@ a discovery call.
 - **Technical data** such as IP address, browser type, and basic request logs from hosting
   providers (GitHub Pages and related infrastructure).
 - **CMS editor accounts** for authorised editors who sign in with GitHub to update Site content
-  via Decap CMS.
+  via Sveltia CMS.
 
 We do not sell personal information. A hidden honeypot field on the forms is used only to
 drop automated spam; please leave it blank.

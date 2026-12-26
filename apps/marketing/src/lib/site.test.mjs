@@ -45,7 +45,7 @@ function parseYamlMapping(text, key) {
   return mapping;
 }
 
-test('Decap GitHub backend uses API gateway cms-auth', () => {
+test('CMS GitHub backend uses API gateway cms-auth', () => {
   const yaml = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/config.yml'),
     'utf8',
@@ -62,15 +62,35 @@ test('Decap GitHub backend uses API gateway cms-auth', () => {
   assert.doesNotMatch(yaml, /ssd-mkt-decap-oauth/);
 });
 
-test('Decap admin assets are relative so GitHub Pages previews resolve', () => {
+test('CMS admin assets are relative so GitHub Pages previews resolve', () => {
   const html = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/index.html'),
     'utf8',
   );
   assert.match(html, /href="\.\/config\.yml"/);
-  assert.match(html, /href="\.\/admin\.css"/);
+  assert.match(html, /src="\.\/admin-preview\.js"/);
   assert.match(html, /<meta name="robots" content="noindex, nofollow" \/>/);
   assert.doesNotMatch(html, /(?:href|src)="\/admin\//);
+});
+
+test('CMS admin script has an exact version and an integrity hash', () => {
+  const html = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/index.html'),
+    'utf8',
+  );
+  const script = html.match(/<script[^>]*unpkg[^>]*>/)?.[0] ?? '';
+  assert.match(script, /unpkg\.com\/@sveltia\/cms@\d+\.\d+\.\d+\//);
+  assert.match(script, /integrity="sha384-[\w+/]{64}"/);
+  assert.match(script, /crossorigin="anonymous"/);
+});
+
+test('CMS leaves empty optional fields out and cleans upload names', () => {
+  const yaml = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/config.yml'),
+    'utf8',
+  );
+  assert.match(yaml, /^output:\n  omit_empty_optional_fields: true$/m);
+  assert.match(yaml, /^      slugify_filename: true$/m);
 });
 
 test('marketing pages default to server-rendered dark theme', () => {

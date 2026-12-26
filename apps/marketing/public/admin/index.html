@@ -33,28 +33,31 @@
       }
     </script>
     <link href="./config.yml" type="text/yaml" rel="cms-config-url" />
-    <!-- Open Sauce Sans — matches Singleton SD --ssd-font-family-* tokens. -->
+    <!-- The font of the `theme` in config.yml. -->
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/@fontsource/open-sauce-sans@5.3.0/index.css"
+      href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/400.css"
     />
-    <link rel="stylesheet" href="./vendor/tokens-dark.css" />
-    <link rel="stylesheet" href="./admin.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/600.css"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/@fontsource/plus-jakarta-sans@5.3.0/700.css"
+    />
   </head>
   <body>
     <!--
-      Decap is a static admin SPA. It talks to GitHub, not Astro at runtime.
-      GitHub OAuth uses the API gateway (v1/cms-auth) before non-dev login works.
-      Pin exact Decap version: CSS overrides target Emotion class labels that
-      drift across releases (see docs/marketing-astro-decap.md).
+      Sveltia CMS is a static admin app. It talks to GitHub, not Astro at runtime.
+      Login uses the API gateway (v1/cms-auth). Pin the exact version, and change
+      the integrity hash with it.
     -->
     <script
-      src="https://unpkg.com/decap-cms@3.15.1/dist/decap-cms.js"
-      integrity="sha384-in6eHztHveqQ7uMZ1fDaKlDmacQLFuLH2wWrFTiymyuS8zQ5bixwL8U3AeRi8h/L"
+      src="https://unpkg.com/@sveltia/cms@5.23.0/dist/sveltia-cms.js"
+      integrity="sha384-ThohpFBpEmrOG2gLSeeAkWxPu+/9ZeNPYpz1p5/RTZgmOrfAbTf3YyvPuVbB1T9J"
       crossorigin="anonymous"
     ></script>
     <script src="./admin-preview.js"></script>
-    <!-- Unofficial Emotion hex remapper — Decap has no admin theme API. -->
-    <script src="./admin-theme.js"></script>
   </body>
 </html>
