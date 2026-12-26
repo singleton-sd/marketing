@@ -65,21 +65,22 @@ collections:
         name: brand
         widget: string
         required: false
-        hint: Hero eyebrow / brand line (e.g. Singleton Software Development).
+        hint: Hero eyebrow / brand line (e.g. Singleton Software Development). If it is blank, the site shows its default.
       - label: Headline
         name: headline
         widget: string
         required: false
-        hint: Primary H1 under the brand line.
+        hint: Primary H1 under the brand line. If it is blank, the site shows its default.
       - label: CTA label
         name: ctaLabel
         widget: string
         required: false
+        hint: Text of the primary button. If it is blank, the site shows its default.
       - label: CTA URL
         name: ctaUrl
         widget: string
         required: false
-        hint: Absolute or site-relative URL for the primary button.
+        hint: Absolute or site-relative URL for the primary button. If it is blank, the site shows its default.
       - label: Last updated
         name: updated
         widget: string
