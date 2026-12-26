@@ -198,6 +198,7 @@ code {
  * Sveltia shows each line end in the Markdown as a line break; the site shows a
  * space. An image as wide as a space replaces the break. Where a browser does not
  * support that, the break stays.
+ * It can't tell a hard break from a line end, so the preview hides those too.
  */
 .pk-preview .pk-preview__body br {
   content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='1'/%3E");
