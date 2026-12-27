@@ -344,12 +344,13 @@ function retryExistingPublicationIfNeeded(tags, headSha, headMessage) {
     headSha,
     headMessage,
     githubReleaseMissingFor: CI || PREPARE ? (tag) => !githubReleaseExists(tag) : undefined,
-    releaseShaFor: (pkg) =>
-      releaseCommitFor(
-        relative(ROOT, join(pkg.path, 'package.json')).replace(/\\/g, '/'),
-        pkg.version,
-        tagNameFor(pkg.name, pkg.version),
-      ),
+    releaseShaFor: (pkg) => {
+      const tag = tagNameFor(pkg.name, pkg.version);
+      // The tag is on a commit that main no longer has. Never move it.
+      if (tags.includes(tag)) return null;
+      const packageJson = relative(ROOT, join(pkg.path, 'package.json')).replace(/\\/g, '/');
+      return releaseCommitFor(packageJson, pkg.version, tag);
+    },
   });
   if (targets.length === 0) return { next: 'none', targets };
   confirmExistingPublication(targets, tags);

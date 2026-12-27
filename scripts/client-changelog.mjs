@@ -32,12 +32,18 @@ const TRAILER_AFTER_PROSE = /^[A-Z][\w-]*:\s/;
 const REFERENCE_WORDS =
   /^(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|part of|relate[sd] to|see(?: also)?|link)\b:?/i;
 const REFERENCE = /^(?:[^#]*#\d+|(?:AI|DS|GH|MKT|SSD)-\d+|86[a-z0-9]{5,}|https?:\/\/\S+)\.?$/i;
+/** After a word such as `Refs`, any ticket ID or commit SHA counts too. */
+const NAMED_REFERENCE = /^(?:[A-Z]{1,5}-\d[a-z0-9]*|[0-9a-f]{7,40})\.?$/i;
 
 /** A line of only ticket IDs or URLs, such as `Closes #12, MKT-3`. */
 function isReferenceLine(line) {
-  const words = line.replace(REFERENCE_WORDS, '').split(/[\s,()]+/);
-  const rest = words.filter((word) => word && word !== '.' && word !== 'and');
-  return rest.length > 0 && rest.every((word) => REFERENCE.test(word));
+  const list = line.replace(REFERENCE_WORDS, '');
+  const isNamed = list !== line;
+  const words = list.split(/[\s,()]+/).filter((word) => word && word !== '.' && word !== 'and');
+  return (
+    words.length > 0 &&
+    words.every((word) => REFERENCE.test(word) || (isNamed && NAMED_REFERENCE.test(word)))
+  );
 }
 
 const isTrailer = (line) => TRAILER.test(line) || isReferenceLine(line);
@@ -61,7 +67,7 @@ function firstParagraph(lines) {
   return prose.join(' ');
 }
 
-/** The first list of a `BREAKING CHANGE:` footer on one line. */
+/** The list that opens a `BREAKING CHANGE:` footer, on one line. */
 function firstList(lines) {
   const items = [];
   for (const raw of lines) {
@@ -69,7 +75,8 @@ function firstList(lines) {
     if (!line && !items.length) continue;
     if (!line || isTrailer(line) || TRAILER_AFTER_PROSE.test(line)) break;
     if (MARKDOWN_BLOCK.test(line)) items.push(line.replace(MARKDOWN_BLOCK, '').trim());
-    else if (items.length) items[items.length - 1] += ` ${line}`;
+    else if (!items.length) break;
+    else items[items.length - 1] += ` ${line}`;
   }
   return items.join('; ');
 }
@@ -88,7 +95,7 @@ export function clientFacingChanges(messages) {
     const summary = stripTicketPrefixes(match[3]);
     const footerLines = footer?.split('\n') ?? [];
     const reason =
-      firstParagraph(footerLines) || firstList(footerLines) || firstParagraph(bodyLines);
+      firstList(footerLines) || firstParagraph(footerLines) || firstParagraph(bodyLines);
 
     return [
       {

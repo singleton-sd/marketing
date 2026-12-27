@@ -94,6 +94,7 @@ test('a BREAKING CHANGE footer that is a list says what broke', () => {
   for (const [footer, reason] of [
     ['- removes /v1', 'removes /v1'],
     ['\n- removes /v1\n- removes /v2\n  and /v3\nCo-Authored-By: A <a@example.com>', 'removes /v1; removes /v2 and /v3'],
+    ['\n- removes /v1 and\n/v2\n\nSee the guide for details.', 'removes /v1 and /v2'],
   ]) {
     const [change] = clientFacingChanges([`chore: Drop v1\n\nIntro line.\n\nBREAKING CHANGE: ${footer}`]);
     assert.deepEqual(change, { type: 'Breaking', summary: 'Drop v1', reason });
@@ -125,6 +126,9 @@ test('a reference line right after the prose is not part of the reason', () => {
     'See #12',
     'Relates to #12',
     'Closes #12 (MKT-3)',
+    'Refs: SEC-14',
+    'Refs CU-86abc1234',
+    'Fixes: abc1234',
   ]) {
     const [change] = clientFacingChanges([`fix: Keep filters\n\nFilters survive\na reload.\n${line}`]);
     assert.equal(change.reason, 'Filters survive a reload.', line);

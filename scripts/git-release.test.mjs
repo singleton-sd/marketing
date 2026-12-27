@@ -539,3 +539,21 @@ test('selectRetryTargets leaves a prerelease version alone', () => {
     [],
   );
 });
+
+test('a tag left behind by a rewritten main does not block later releases', (t) => {
+  const repo = releaseRepo(t);
+  repo.commit(repo.clone(), 'feat: Add search');
+  assert.equal(repo.run(repo.clone(), '--ci').status, 0);
+  const tagged = repo.tagSha('0.10.0');
+
+  const work = repo.clone();
+  repo.git(work, 'commit', '-q', '--amend', '--no-edit', '--date', '2020-01-01T00:00:00Z');
+  assert.notEqual(repo.git(work, 'rev-parse', 'HEAD'), tagged);
+  repo.git(work, 'push', '-q', '--force', 'origin', 'HEAD:main');
+  repo.commit(work, 'fix: Correct footer');
+
+  const rerun = repo.run(repo.clone(), '--ci');
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.equal(repo.tagSha('0.10.0'), tagged);
+  assert.notEqual(repo.tagSha('0.11.0'), '');
+});
