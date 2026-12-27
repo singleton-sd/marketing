@@ -7,10 +7,10 @@ import { DEDICATED_SLUGS, RESERVED_SLUGS, isCtaUrl, routablePages } from './cms-
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
-/** The CMS `pattern` of a field, read as Sveltia does: `/source/flags` or a bare source. */
-function cmsPattern(field) {
+/** The CMS `pattern` after `start`, read as Sveltia does: `/source/flags` or a bare source. */
+function cmsPattern(start) {
   const yaml = readFileSync(join(root, 'public/admin/config.yml'), 'utf8');
-  const [, block] = yaml.split(`name: ${field}\n`);
+  const [, block] = yaml.split(`${start}\n`);
   const raw = block.split('- label:')[0].match(/pattern:\n\s+- '(.+)'/)[1];
   const [, source, flags] = raw.match(/^\/(.+)\/(\w*)$/) ?? [null, raw, ''];
   return new RegExp(source, flags);
@@ -23,8 +23,14 @@ test('a CMS page cannot take the /admin path or another reserved one', () => {
   assert.throws(() => routablePages([{ slug: 'admin' }]), /"admin" is reserved\. Rename the file/);
 });
 
+test('the CMS refuses a typed slug on a reserved path', () => {
+  const pattern = cmsPattern("slug:\n      template: '{{slug}}'");
+  for (const slug of [...RESERVED_SLUGS, 'Admin']) assert.equal(pattern.test(slug), false, slug);
+  for (const slug of ['home', 'privacy', 'admin-help']) assert.equal(pattern.test(slug), true, slug);
+});
+
 test('the CMS refuses a title that would become a reserved path', () => {
-  const pattern = cmsPattern('title');
+  const pattern = cmsPattern('name: title');
   for (const title of [...RESERVED_SLUGS, 'Changelog', 'PR preview', 'Admin!']) {
     assert.equal(pattern.test(title), false, title);
   }
@@ -50,7 +56,7 @@ test('every static route and public folder is reserved or dedicated', () => {
   assert.deepEqual([...routes, ...folders].filter((name) => !known.includes(name)), []);
 });
 
-const ctaPattern = cmsPattern('ctaUrl');
+const ctaPattern = cmsPattern('name: ctaUrl');
 
 test('ctaUrl accepts http(s) URLs and site-relative paths', () => {
   for (const value of [
