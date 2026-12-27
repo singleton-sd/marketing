@@ -43,7 +43,13 @@ collections:
     folder: apps/marketing/src/content/pages
     create: true
     delete: false
-    slug: '{{slug}}'
+    # Same names as RESERVED_SLUGS in src/lib/cms-pages.mjs. This rule covers a typed slug; the title
+    # has it too, because a new page without one takes its address from the title.
+    slug:
+      template: '{{slug}}'
+      pattern:
+        - '/^(?!\W*(404|_astro|admin|changelog|index|pr\W*preview|uploads)\W*$)/i'
+        - The site already uses this address. Choose another slug.
     extension: md
     format: frontmatter
     fields:
@@ -51,7 +57,7 @@ collections:
         name: title
         widget: string
         hint: Page title (browser tab / SEO).
-        # The title of a new page becomes its address. Same names as RESERVED_SLUGS in src/lib/cms-pages.mjs.
+        # Same rule as the slug above.
         pattern:
           - '/^(?!\W*(404|_astro|admin|changelog|index|pr\W*preview|uploads)\W*$)/i'
           - The site already uses this address. Choose another title.
@@ -85,7 +91,7 @@ collections:
         widget: string
         required: false
         hint: Full https:// address, or a path on this site that starts with / (for example /services/). If it is blank, the site shows its default.
-        # Same rule as isCtaUrl in src/lib/cms-pages.mjs, which fails the build.
+        # As isCtaUrl in src/lib/cms-pages.mjs, which also refuses malformed URLs and fails the build.
         pattern:
           - '^(https?:\/\/[^\s\\\/]|\/(?!\/))[^\s\\]*$'
           - Use a full https:// address, or a path on this site that starts with one /, such as /services/.
