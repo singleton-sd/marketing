@@ -2,6 +2,18 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.10.1 — 2026-12-27
+
+### Fixed
+
+- Check typed CMS slugs too
+
+  The CMS lets editors type a page address, which skipped the title rule.
+
+- Guard CMS page paths and button links
+
+  Page buttons can link to other pages on this site.
+
 ## 0.10.0 — 2026-12-27
 
 ### New
