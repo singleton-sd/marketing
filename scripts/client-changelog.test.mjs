@@ -69,6 +69,61 @@ test('ignores Markdown structure when selecting explanatory prose', () => {
   );
 });
 
+test('keeps every line of a wrapped reason or BREAKING CHANGE footer', () => {
+  const messages = [
+    'feat: Add tenant search\n\nFind tenants by name,\nregion, or owner.\n\nA second paragraph is left out.',
+    'fix: Keep filters\n\nFilters now survive a\nreload.\nCloses #12\nCo-Authored-By: Ada <ada@example.com>',
+    'chore: Drop v1\n\nInternal note.\n\nBREAKING CHANGE: Clients must use\n  /v2/items.\nRefs: #9',
+  ];
+  const changes = clientFacingChanges(messages);
+  assert.deepEqual(
+    changes.map((change) => change.reason),
+    [
+      'Find tenants by name, region, or owner.',
+      'Filters now survive a reload.',
+      'Clients must use /v2/items.',
+    ],
+  );
+  const releases = [{ version: '1.0.0', date: '2026-12-27', changes }];
+  const byType = (list) => Object.groupBy(list, (change) => change.type);
+  const [parsed] = parseProductChangelog(formatProductChangelog('p', releases));
+  assert.deepEqual(byType(parsed.changes), byType(changes));
+});
+
+test('a BREAKING CHANGE footer that opens with a list is still breaking', () => {
+  const [change] = clientFacingChanges(['chore: Drop v1\n\nUse v2.\n\nBREAKING CHANGE: - removes /v1']);
+  assert.deepEqual(change, { type: 'Breaking', summary: 'Drop v1', reason: 'Use v2.' });
+});
+
+test('does not publish wrapped bullets, issue references, or trailers as a reason', () => {
+  for (const body of [
+    '- a bullet that\n  wraps',
+    'Closes #12',
+    'Refs singleton-sd/.github#110',
+    'Claude-Session: https://claude.ai/code/session_1\nCo-Authored-By: A <a@example.com>',
+  ]) {
+    assert.deepEqual(clientFacingChanges([`feat: Add search\n\n${body}`]), [
+      { type: 'New', summary: 'Add search' },
+    ]);
+  }
+});
+
+test('a reference line right after the prose is not part of the reason', () => {
+  for (const line of [
+    'Closes MKT-12',
+    'Closes #12, #13 and MKT-14.',
+    'Closes https://github.com/singleton-sd/marketing/issues/37',
+    'https://app.example.com/t/86abc1234',
+    'Link: https://example.com',
+    'Fixes: MKT-12',
+  ]) {
+    const [change] = clientFacingChanges([`fix: Keep filters\n\nFilters survive\na reload.\n${line}`]);
+    assert.equal(change.reason, 'Filters survive a reload.', line);
+  }
+  const [prose] = clientFacingChanges(['fix: Read files\n\nThe reader now\nfixes UTF-8 names in uploads.']);
+  assert.equal(prose.reason, 'The reader now fixes UTF-8 names in uploads.');
+});
+
 test('prepends releases without dropping historical versions', () => {
   const root = mkdtempSync(join(tmpdir(), 'client-changelog-'));
   const releases = Array.from({ length: 21 }, (_, index) => ({

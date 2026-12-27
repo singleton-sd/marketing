@@ -25,9 +25,9 @@ Use a conventional commit subject. Only these types become public release-note e
 | `perf:` | Improved | Patch |
 | `feat!:` or a `BREAKING CHANGE:` footer | Breaking | Major |
 
-The subject becomes the short client-facing summary. The first explanatory prose line in
-the body becomes the reason shown beneath it. Ticket IDs and a trailing pull-request
-number are removed from the public summary.
+The subject becomes the short client-facing summary. The first explanatory prose
+paragraph in the body becomes the reason shown beneath it, with its wrapped lines joined.
+Ticket IDs and a trailing pull-request number are removed from the public summary.
 
 ```text
 feat: MKT-13 Let visitors browse What’s new (#1)
@@ -44,9 +44,10 @@ Customers can see website improvements without reading the git log.
 ```
 
 Keep the subject understandable without internal context, and use the body to answer
-**why the change helps a visitor**. Bullets, headings, ticket references, and co-author
-trailers are not selected as the reason. Commits such as `docs:`, `test:`, `chore:`, and
-non-breaking `refactor:` do not create a public entry or version bump.
+**why the change helps a visitor**. Bullets, headings, ticket references, and trailers
+such as `Co-Authored-By:` are not selected as the reason. Commits such as `docs:`,
+`test:`, `chore:`, and non-breaking `refactor:` do not create a public entry or version
+bump.
 
 ## How a release updates the files
 

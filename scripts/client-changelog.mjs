@@ -25,28 +25,44 @@ export function stripTicketPrefixes(text) {
   return summary.replace(/\s+\(#\d+\)$/, '').trim();
 }
 
+const MARKDOWN_BLOCK = /^(?:[-*+]|\d+\.|#{1,6})\s/;
+const TRAILER =
+  /^(?:breaking change|close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|link|ticket|clickup|[a-z-]+-(?:by|session|id)):/i;
+/** A line of only ticket IDs or URLs, with or without a closing keyword. */
+const REFERENCE =
+  /^(?:(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|part of)\s)?(?:(?:,|and|\s)*(?:\S*#\d+|[A-Z]{1,5}-\d+|86[a-z0-9]{5,}|https?:\/\/\S+))+\.?$/i;
+
+/**
+ * First prose paragraph of a commit body on one line. Markdown lists and
+ * headings, with their indented continuation lines, and trailers are not prose.
+ */
+function firstParagraph(lines) {
+  const prose = [];
+  let inBlock = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    const startsBlock = [MARKDOWN_BLOCK, TRAILER, REFERENCE].some((rule) => rule.test(line));
+    const isProse = line && !startsBlock && !(inBlock && /^\s/.test(raw));
+    if (isProse) prose.push(line);
+    else if (prose.length) break;
+    inBlock = startsBlock || (inBlock && Boolean(line) && !isProse);
+  }
+  return prose.join(' ');
+}
+
 /** Convert the conventional commits consumed by release into public copy. */
 export function clientFacingChanges(messages) {
   return messages.flatMap((message) => {
     const [subject = '', ...bodyLines] = message.split('\n');
     const match = subject.match(/^([a-z]+)(?:\([^)]*\))?(!)?:\s*(.+)$/i);
-    const breakingFooter = message.match(/^BREAKING CHANGE:\s*(.+)$/im)?.[1]?.trim();
-    const isBreaking = Boolean(match?.[2] || breakingFooter);
+    const footer = message.match(/^BREAKING CHANGE:\s*([^]+)$/im)?.[1];
+    const isBreaking = Boolean(match?.[2] || footer);
     if (!match || (!isBreaking && !Object.hasOwn(CHANGE_TYPES, match[1].toLowerCase()))) {
       return [];
     }
 
     const summary = stripTicketPrefixes(match[3]);
-    const reason =
-      breakingFooter ??
-      bodyLines
-        .map((line) => line.trim())
-        .filter(
-          (line) =>
-            line &&
-            !/^(?:[-*+]\s+|\d+\.\s+|#{1,6}\s+)/.test(line) &&
-            !/^(breaking change|closes|fixes|refs|co-authored-by):/i.test(line),
-        )[0];
+    const reason = firstParagraph(footer?.split('\n') ?? []) || firstParagraph(bodyLines);
 
     return [
       {
