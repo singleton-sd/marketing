@@ -389,7 +389,10 @@ case "$2" in view) test -f "$f" ;; create) printf '%s\\n' "$7" > "$f" ;; esac`,
   git(seed, 'init', '-q', '-b', 'main');
   git(seed, 'remote', 'add', 'origin', origin);
   git(seed, 'add', '.');
-  git(seed, 'commit', '-q', '-m', 'chore(release): v0.9.0 [skip ci]');
+  const release = formatReleaseCommitMessage([
+    { name: '@singleton-sd/marketing', next: '0.9.0', tag: '@singleton-sd/marketing@0.9.0' },
+  ]);
+  git(seed, 'commit', '-q', '-m', release);
   git(seed, 'tag', '-a', '@singleton-sd/marketing@0.9.0', '-m', 'v0.9.0');
   git(seed, 'push', '-q', '--tags', 'origin', 'main');
   writeFileSync(join(releases, '@singleton-sd_marketing@0.9.0'), '');
@@ -499,4 +502,40 @@ test('a version rolled back by hand does not block the next release', (t) => {
     ['release', '@singleton-sd/marketing@0.10.1'],
   ]);
   assert.equal(repo.tagSha('0.9.0'), released);
+});
+
+test('a merge that restores an older version does not release it again', (t) => {
+  const repo = releaseRepo(t);
+  repo.commit(repo.clone(), 'feat: Add search');
+  assert.equal(repo.run(repo.clone(), '--ci').status, 0);
+
+  const work = repo.clone();
+  const file = join(work, 'apps/marketing/package.json');
+  repo.git(work, 'checkout', '-q', '-b', 'old', '@singleton-sd/marketing@0.9.0');
+  repo.git(work, 'commit', '-q', '--allow-empty', '-m', 'docs: Old branch');
+  repo.git(work, 'checkout', '-q', 'main');
+  repo.git(work, 'merge', '-q', '--no-ff', '--no-commit', 'old');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('0.10.0', '0.9.0'));
+  repo.commit(work, 'chore: Merge old');
+  assert.equal(repo.git(work, 'rev-list', '--merges', '--count', 'HEAD'), '1');
+  repo.commit(work, 'docs: Update README');
+
+  const out = join(repo.dir, 'plan');
+  const prepare = repo.run(repo.clone(), '--prepare', out);
+  assert.equal(prepare.status, 0, prepare.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')).targets, []);
+});
+
+test('selectRetryTargets leaves a prerelease version alone', () => {
+  assert.deepEqual(
+    selectRetryTargets({
+      packages: [{ name: '@singleton-sd/marketing', version: '1.0.0-beta.1', path: '/m' }],
+      lastFor: () => null,
+      lastTagShaFor: () => null,
+      headSha: 'abc',
+      headMessage: 'docs: x',
+      releaseShaFor: () => 'def',
+    }),
+    [],
+  );
 });

@@ -26,11 +26,21 @@ export function stripTicketPrefixes(text) {
 }
 
 const MARKDOWN_BLOCK = /^(?:[-*+]|\d+\.|#{1,6})\s/;
-const TRAILER =
-  /^(?:breaking change|close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|link|ticket|clickup|[a-z-]+-(?:by|session|id)):/i;
-/** A line of only ticket IDs or URLs, with or without a closing keyword. */
-const REFERENCE =
-  /^(?:(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|part of)\s)?(?:(?:,|and|\s)*(?:\S*#\d+|[A-Z]{1,5}-\d+|86[a-z0-9]{5,}|https?:\/\/\S+))+\.?$/i;
+const TRAILER = /^(?:breaking change|ticket|clickup|agent|[a-z-]+-(?:by|session|id)):/i;
+/** Right after prose, any capitalised `Token: value` line is a trailer. */
+const TRAILER_AFTER_PROSE = /^[A-Z][\w-]*:\s/;
+const REFERENCE_WORDS =
+  /^(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|part of|relate[sd] to|see(?: also)?|link)\b:?/i;
+const REFERENCE = /^(?:[^#]*#\d+|(?:AI|DS|GH|MKT|SSD)-\d+|86[a-z0-9]{5,}|https?:\/\/\S+)\.?$/i;
+
+/** A line of only ticket IDs or URLs, such as `Closes #12, MKT-3`. */
+function isReferenceLine(line) {
+  const words = line.replace(REFERENCE_WORDS, '').split(/[\s,()]+/);
+  const rest = words.filter((word) => word && word !== '.' && word !== 'and');
+  return rest.length > 0 && rest.every((word) => REFERENCE.test(word));
+}
+
+const isTrailer = (line) => TRAILER.test(line) || isReferenceLine(line);
 
 /**
  * First prose paragraph of a commit body on one line. Markdown lists and
@@ -41,13 +51,27 @@ function firstParagraph(lines) {
   let inBlock = false;
   for (const raw of lines) {
     const line = raw.trim();
-    const startsBlock = [MARKDOWN_BLOCK, TRAILER, REFERENCE].some((rule) => rule.test(line));
+    if (prose.length && TRAILER_AFTER_PROSE.test(line)) break;
+    const startsBlock = MARKDOWN_BLOCK.test(line) || isTrailer(line);
     const isProse = line && !startsBlock && !(inBlock && /^\s/.test(raw));
     if (isProse) prose.push(line);
     else if (prose.length) break;
     inBlock = startsBlock || (inBlock && Boolean(line) && !isProse);
   }
   return prose.join(' ');
+}
+
+/** The first list of a `BREAKING CHANGE:` footer on one line. */
+function firstList(lines) {
+  const items = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line && !items.length) continue;
+    if (!line || isTrailer(line) || TRAILER_AFTER_PROSE.test(line)) break;
+    if (MARKDOWN_BLOCK.test(line)) items.push(line.replace(MARKDOWN_BLOCK, '').trim());
+    else if (items.length) items[items.length - 1] += ` ${line}`;
+  }
+  return items.join('; ');
 }
 
 /** Convert the conventional commits consumed by release into public copy. */
@@ -62,7 +86,9 @@ export function clientFacingChanges(messages) {
     }
 
     const summary = stripTicketPrefixes(match[3]);
-    const reason = firstParagraph(footer?.split('\n') ?? []) || firstParagraph(bodyLines);
+    const footerLines = footer?.split('\n') ?? [];
+    const reason =
+      firstParagraph(footerLines) || firstList(footerLines) || firstParagraph(bodyLines);
 
     return [
       {

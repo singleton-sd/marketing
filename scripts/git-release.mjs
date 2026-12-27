@@ -238,7 +238,12 @@ export function selectRetryTargets({
       });
     }
 
-    const releaseSha = last?.version === pkg.version ? null : releaseShaFor(pkg);
+    // Only a stable version above the last release can be missing its tag.
+    const mayBeUntagged =
+      semver.valid(pkg.version) &&
+      !semver.prerelease(pkg.version) &&
+      (!last || semver.gt(pkg.version, last.version));
+    const releaseSha = mayBeUntagged ? releaseShaFor(pkg) : null;
     if (releaseSha) {
       targets.push({
         name: pkg.name,

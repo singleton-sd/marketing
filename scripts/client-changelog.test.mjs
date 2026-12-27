@@ -90,9 +90,14 @@ test('keeps every line of a wrapped reason or BREAKING CHANGE footer', () => {
   assert.deepEqual(byType(parsed.changes), byType(changes));
 });
 
-test('a BREAKING CHANGE footer that opens with a list is still breaking', () => {
-  const [change] = clientFacingChanges(['chore: Drop v1\n\nUse v2.\n\nBREAKING CHANGE: - removes /v1']);
-  assert.deepEqual(change, { type: 'Breaking', summary: 'Drop v1', reason: 'Use v2.' });
+test('a BREAKING CHANGE footer that is a list says what broke', () => {
+  for (const [footer, reason] of [
+    ['- removes /v1', 'removes /v1'],
+    ['\n- removes /v1\n- removes /v2\n  and /v3\nCo-Authored-By: A <a@example.com>', 'removes /v1; removes /v2 and /v3'],
+  ]) {
+    const [change] = clientFacingChanges([`chore: Drop v1\n\nIntro line.\n\nBREAKING CHANGE: ${footer}`]);
+    assert.deepEqual(change, { type: 'Breaking', summary: 'Drop v1', reason });
+  }
 });
 
 test('does not publish wrapped bullets, issue references, or trailers as a reason', () => {
@@ -116,12 +121,34 @@ test('a reference line right after the prose is not part of the reason', () => {
     'https://app.example.com/t/86abc1234',
     'Link: https://example.com',
     'Fixes: MKT-12',
+    'Agent: bc-1',
+    'See #12',
+    'Relates to #12',
+    'Closes #12 (MKT-3)',
   ]) {
     const [change] = clientFacingChanges([`fix: Keep filters\n\nFilters survive\na reload.\n${line}`]);
     assert.equal(change.reason, 'Filters survive a reload.', line);
   }
-  const [prose] = clientFacingChanges(['fix: Read files\n\nThe reader now\nfixes UTF-8 names in uploads.']);
-  assert.equal(prose.reason, 'The reader now fixes UTF-8 names in uploads.');
+});
+
+test('prose that looks like a reference or trailer is kept', () => {
+  for (const prose of [
+    'The reader now\nfixes UTF-8 names in uploads.',
+    'Uploaded names are now read as\nUTF-8.',
+    'Fix: the form works.',
+    'Uploads accept more\nformats: PNG and WebP.',
+    'See #12 for the list of formats.',
+  ]) {
+    const [change] = clientFacingChanges([`fix: Read files\n\n${prose}`]);
+    assert.equal(change.reason, prose.replace('\n', ' '));
+  }
+});
+
+test('a long reference list followed by prose is read quickly', () => {
+  const refs = Array.from({ length: 40 }, (_, i) => `#${i}`).join(',');
+  const started = performance.now();
+  clientFacingChanges([`fix: Search\n\nCloses ${refs} in search`]);
+  assert.ok(performance.now() - started < 1000);
 });
 
 test('prepends releases without dropping historical versions', () => {
