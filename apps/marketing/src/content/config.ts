@@ -1,4 +1,5 @@
 import { defineCollection, z } from 'astro:content';
+import { CTA_URL_MESSAGE, isCtaUrl } from '../lib/cms-pages.mjs';
 
 const pages = defineCollection({
   type: 'content',
@@ -10,7 +11,7 @@ const pages = defineCollection({
     brand: z.string().optional(),
     headline: z.string().optional(),
     ctaLabel: z.string().optional(),
-    ctaUrl: z.string().url().optional(),
+    ctaUrl: z.string().trim().refine(isCtaUrl, CTA_URL_MESSAGE).optional(),
     updated: z.string().optional(),
   }),
 });
