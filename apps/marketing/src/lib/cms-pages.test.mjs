@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { DEDICATED_SLUGS, RESERVED_SLUGS, isCtaUrl, routablePages } from './cms-pages.mjs';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** The CMS `pattern` of a field, read as Sveltia does: `/source/flags` or a bare source. */
+function cmsPattern(field) {
+  const yaml = readFileSync(join(root, 'public/admin/config.yml'), 'utf8');
+  const [, block] = yaml.split(`name: ${field}\n`);
+  const raw = block.split('- label:')[0].match(/pattern:\n\s+- '(.+)'/)[1];
+  const [, source, flags] = raw.match(/^\/(.+)\/(\w*)$/) ?? [null, raw, ''];
+  return new RegExp(source, flags);
+}
+
+test('a CMS page cannot take the /admin path or another reserved one', () => {
+  for (const slug of [...RESERVED_SLUGS, 'Admin', '/admin/', 'admin/index', '']) {
+    assert.throws(() => routablePages([{ slug: 'privacy' }, { slug }]), /is reserved/, slug);
+  }
+  assert.throws(() => routablePages([{ slug: 'admin' }]), /"admin" is reserved\. Rename the file/);
+});
+
+test('the CMS refuses a title that would become a reserved path', () => {
+  const pattern = cmsPattern('title');
+  for (const title of [...RESERVED_SLUGS, 'Changelog', 'PR preview', 'Admin!']) {
+    assert.equal(pattern.test(title), false, title);
+  }
+  for (const title of ['Privacy policy', 'Administration', 'Changelog policy', 'About']) {
+    assert.equal(pattern.test(title), true, title);
+  }
+});
+
+test('routablePages keeps ordinary pages and leaves out dedicated ones', () => {
+  const pages = ['home', 'about', 'privacy', 'administration'].map((slug) => ({ slug }));
+  assert.deepEqual(routablePages(pages), [{ slug: 'privacy' }, { slug: 'administration' }]);
+});
+
+test('every static route and public folder is reserved or dedicated', () => {
+  const routes = readdirSync(join(root, 'src/pages'))
+    .filter((name) => !name.startsWith('['))
+    .map((name) => name.replace(/\.\w+$/, ''));
+  const folders = readdirSync(join(root, 'public'), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+  const known = [...RESERVED_SLUGS, ...DEDICATED_SLUGS];
+  assert.ok(routes.includes('changelog') && folders.includes('admin'));
+  assert.deepEqual([...routes, ...folders].filter((name) => !known.includes(name)), []);
+});
+
+const ctaPattern = cmsPattern('ctaUrl');
+
+test('ctaUrl accepts http(s) URLs and site-relative paths', () => {
+  for (const value of [
+    'https://calendar.app.google/MP4w31TVxQ2G18T58',
+    'http://example.com/a?b=c#d',
+    '/',
+    '/pricing',
+    '/contact/?topic=discovery#form',
+  ]) {
+    assert.equal(isCtaUrl(value), true, value);
+    assert.equal(ctaPattern.test(value), true, `CMS: ${value}`);
+  }
+});
+
+test('ctaUrl rejects other schemes and paths that leave the site', () => {
+  for (const value of [
+    'javascript:alert(1)',
+    'JavaScript:alert(1)',
+    ' javascript:alert(1)',
+    'data:text/html,hi',
+    'mailto:support@singletonsd.com',
+    'ftp://example.com',
+    '//evil.example',
+    '/\\evil.example',
+    '/\t/evil.example',
+    'https://',
+    'pricing',
+    '',
+  ]) {
+    assert.equal(isCtaUrl(value), false, JSON.stringify(value));
+    assert.equal(ctaPattern.test(value), false, `CMS: ${JSON.stringify(value)}`);
+  }
+});
+
+test('the collection schema and [slug] route use these rules', () => {
+  const config = readFileSync(join(root, 'src/content/config.ts'), 'utf8');
+  const route = readFileSync(join(root, 'src/pages/[slug].astro'), 'utf8');
+  assert.match(config, /ctaUrl: z\.string\(\)\.trim\(\)\.refine\(isCtaUrl,/);
+  assert.match(route, /routablePages\(await getCollection\('pages'\)\)/);
+});

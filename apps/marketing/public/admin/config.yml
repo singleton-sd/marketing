@@ -51,6 +51,10 @@ collections:
         name: title
         widget: string
         hint: Page title (browser tab / SEO).
+        # The title of a new page becomes its address. Same names as RESERVED_SLUGS in src/lib/cms-pages.mjs.
+        pattern:
+          - '/^(?!\W*(404|_astro|admin|changelog|index|pr\W*preview|uploads)\W*$)/i'
+          - The site already uses this address. Choose another title.
       - label: Description
         name: description
         widget: text
@@ -80,7 +84,11 @@ collections:
         name: ctaUrl
         widget: string
         required: false
-        hint: Absolute or site-relative URL for the primary button. If it is blank, the site shows its default.
+        hint: Full https:// address, or a path on this site that starts with / (for example /services/). If it is blank, the site shows its default.
+        # Same rule as isCtaUrl in src/lib/cms-pages.mjs, which fails the build.
+        pattern:
+          - '^(https?:\/\/[^\s\\\/]|\/(?!\/))[^\s\\]*$'
+          - Use a full https:// address, or a path on this site that starts with one /, such as /services/.
       - label: Last updated
         name: updated
         widget: string
