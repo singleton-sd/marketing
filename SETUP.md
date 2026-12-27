@@ -3,7 +3,7 @@
 ## Prerequisites
 
 - Node 20+ / pnpm 9.15
-- Decap `/admin` login uses the API gateway (see `docs/marketing-astro-decap.md`)
+- CMS `/admin` login uses the API gateway (see `docs/marketing-astro-decap.md`)
 
 ## Local
 
@@ -25,7 +25,7 @@ records, and Azure SWA deletion order: [`docs/deployment.md`](docs/deployment.md
 | Resource | Name |
 | --- | --- |
 | Pages | `gh-pages` branch, custom domain `www.singletonsd.com` |
-| Decap OAuth | `https://api.singletonsd.com` (`v1/cms-auth`) |
+| CMS OAuth | `https://api.singletonsd.com` (`v1/cms-auth`) |
 | Global Key Vault | `ssd-global-kv-prod-ae` in `rg-ssd-global` — [singleton-sd/infra](https://github.com/singleton-sd/infra) (`azure/global-kv/global.bicep`; OAuth / other apps — not Pages) |
 | Previous SWA | `ssd-mkt-prod-ae` in `rg-ssd-marketing` — delete last after DNS cutover |
 

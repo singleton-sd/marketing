@@ -46,7 +46,6 @@ const VALID_HTML = `<!doctype html><html lang="en" data-theme="dark"><link rel="
 
 const VALID_ADMIN_HTML = `<!doctype html>
 <html lang="en" data-theme="dark">
-  <link rel="stylesheet" href="/admin/vendor/tokens-dark.css" />
 </html>
 `;
 
@@ -58,7 +57,6 @@ function validTree() {
     '_astro/index.css': VALID_SITE_CSS,
     'index.html': VALID_HTML,
     'admin/index.html': VALID_ADMIN_HTML,
-    'admin/vendor/tokens-dark.css': VALID_VENDOR_CSS,
     'admin/vendor/tokens-root-dark.css': VALID_VENDOR_CSS,
   };
 }
@@ -183,12 +181,12 @@ test('smokeMarketingTokens fails when HTML is missing data-theme="dark"', () => 
 
 test('smokeMarketingTokens fails when vendored token CSS is missing', () => {
   const files = validTree();
-  delete files['admin/vendor/tokens-dark.css'];
+  delete files['admin/vendor/tokens-root-dark.css'];
   const dist = writeDist(files);
   try {
     assert.throws(
       () => smokeMarketingTokens(dist),
-      /Missing or empty vendored token CSS under admin\/vendor: tokens-dark\.css/,
+      /Missing or empty vendored token CSS under admin\/vendor: tokens-root-dark\.css/,
     );
   } finally {
     rmSync(dist, { recursive: true, force: true });

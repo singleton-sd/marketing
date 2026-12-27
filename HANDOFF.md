@@ -4,7 +4,7 @@ Parent ClickUp: https://app.clickup.com/t/86d3zhkz4
 
 ## Done in repo
 
-- Astro + Decap marketing site
+- Astro + Sveltia CMS marketing site
 - GitHub Pages workflows (`pages.yml`, `preview.yml`)
 - PR previews at `/pr-preview/pr-<number>/`
 - SWA deploy/preview workflows and SWA-only config removed
@@ -18,7 +18,7 @@ Follow [`docs/deployment.md`](docs/deployment.md) in this order:
 3. Enable **Enforce HTTPS** after the GitHub certificate exists
 4. Delete Azure SWA `ssd-mkt-prod-ae` **last**
 
-### Decap `/admin` (already live)
+### CMS `/admin` (already live)
 
 Shared org app (do not create a second callback on this repo):
 

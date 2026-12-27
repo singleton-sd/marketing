@@ -26,7 +26,7 @@ writes serialize. Production deploys only from `refs/heads/main`
 
 Path-based GitHub Pages previews share the `www.singletonsd.com` origin with
 production `/admin`. A separate preview host would need DNS and Pages settings
-changes (out of scope here). Do not keep a Decap session open while reviewing
+changes (out of scope here). Do not keep a CMS session open while reviewing
 a preview.
 
 Pull requests from forks are not given write access to publish.

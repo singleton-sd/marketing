@@ -3,7 +3,7 @@
  * Smoke the marketing Astro build for published @singleton-sd/tokens.
  *
  * Asserts dist CSS uses --ssd-* (not legacy --fg-*) and HTML does not load
- * token sheets from tokens.design.singletonsd.com. Also checks Decap vendor
+ * token sheets from tokens.design.singletonsd.com. Also checks CMS vendor
  * copies from copy-token-css.mjs.
  *
  * Usage:
@@ -15,7 +15,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Keep in sync with copy-token-css.mjs destination filenames. */
-export const VENDOR_TOKEN_CSS = ['tokens-dark.css', 'tokens-root-dark.css'];
+export const VENDOR_TOKEN_CSS = ['tokens-root-dark.css'];
 
 export const REQUIRED_SSD_VARS = [
   '--ssd-color-text-default',
