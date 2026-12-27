@@ -44,7 +44,8 @@ export const LEAD_LIMITS = {
 export const FIELD_MESSAGES = {
   name: 'Enter your name.',
   email: 'Enter a valid email address.',
-  company: 'Enter a shorter company name.',
+  // job-kit's 400 names the field but not the reason, so this covers both.
+  company: 'Use up to 160 characters, without double quotes (").',
   phone: 'Enter a shorter phone number, or leave it blank.',
   message: 'Enter a short message.',
   feature: 'Enter a shorter feature name, or leave it blank.',
@@ -66,7 +67,12 @@ export const GENERIC_RETRY = 'We could not send your message. Please try again s
 
 export const TURNSTILE_FAILED = 'Verification failed. Please try again.';
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/**
+ * Copy of zod 4.6.7 `regexes.email`, which job-kit applies through `z.email()`
+ * after trim and lowercase. Update it together with job-kit's zod version.
+ */
+const EMAIL_RE =
+  /^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const CONTROLS_RE = /[\u0000-\u001f\u007f]/;
@@ -186,7 +192,10 @@ export function validateLeadFields(input) {
   }
 
   const company = asTrimmedString(raw.company);
-  if (company && (company.length > LEAD_LIMITS.companyMax || hasControls(company))) {
+  if (
+    company &&
+    (company.length > LEAD_LIMITS.companyMax || company.includes('"') || hasControls(company))
+  ) {
     errors.company = FIELD_MESSAGES.company;
   }
 
@@ -535,6 +544,24 @@ export function interpretLeadResponse(status, body, headers) {
 }
 
 /**
+ * Whether a retry needs a new submissionId and a new Turnstile token, always
+ * together. job-kit uses submissionId as the Siteverify idempotency key and the
+ * job id, so a new token under an old id replays the old result.
+ *
+ * After any other failure, a 503 or a timeout included, keep both: job-kit then
+ * accepts the same token again and an unchanged resend cannot create a second
+ * lead. If the visitor edited the form after a timeout, job-kit answers 409; the
+ * new id then sends the edited lead, which can arrive beside the first one.
+ *
+ * @param {number} status
+ * @param {string} errorCode
+ * @returns {boolean}
+ */
+export function needsNewLeadAttempt(status, errorCode) {
+  return status === 409 || (status === 403 && errorCode === 'turnstile_failed');
+}
+
+/**
  * @returns {Record<string, string>}
  */
 export function leadRequestHeaders() {
@@ -542,37 +569,6 @@ export function leadRequestHeaders() {
     'Content-Type': 'application/json',
     Accept: 'application/json',
   };
-}
-
-/**
- * @param {unknown} err
- * @returns {string}
- */
-function errorName(err) {
-  if (typeof err === 'object' && err !== null && 'name' in err) {
-    const name = /** @type {{ name?: unknown }} */ (err).name;
-    return typeof name === 'string' ? name : '';
-  }
-  return '';
-}
-
-/**
- * Timeout marker for the lead POST. Treats TimeoutError and AbortError,
- * including when those names sit on `error.cause`.
- *
- * @param {unknown} err
- * @returns {boolean}
- */
-export function isLeadTimeoutError(err) {
-  const name = errorName(err);
-  if (name === 'TimeoutError' || name === 'AbortError') {
-    return true;
-  }
-  if (typeof err === 'object' && err !== null && 'cause' in err) {
-    const causeName = errorName(/** @type {{ cause?: unknown }} */ (err).cause);
-    return causeName === 'TimeoutError' || causeName === 'AbortError';
-  }
-  return false;
 }
 
 /**

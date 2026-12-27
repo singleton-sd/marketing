@@ -19,8 +19,8 @@ import {
   createSubmissionId,
   fieldErrorsFromApiBody,
   interpretLeadResponse,
-  isLeadTimeoutError,
   leadTimeoutSignal,
+  needsNewLeadAttempt,
   parseRetryAfterSeconds,
   resolveLeadsApiUrl,
   resolveSourcePage,
@@ -315,7 +315,7 @@ test('forms post to /v1/leads and never mention PostKit or CRM APIs', () => {
   const button = readSrc('src/components/ui/Button.astro');
   assert.match(button, /aria-disabled:/);
   assert.match(form, /cf-turnstile|data-lead-turnstile/);
-  assert.match(form, /name=["']website["']/);
+  assert.doesNotMatch(form, /name=["']website["']/);
   assert.match(form, /name=["']consent["']/);
   assert.match(form, /name=["']marketingOptIn["']/);
   assert.match(lib, /api\.singletonsd\.com\/v1\/leads/);
@@ -431,12 +431,59 @@ test('fallback timer is cleared after success and failure so the signal is not a
   }
 });
 
-test('isLeadTimeoutError treats TimeoutError, AbortError, and TimeoutError on cause', () => {
-  assert.equal(isLeadTimeoutError(new DOMException('Timeout', 'TimeoutError')), true);
-  assert.equal(isLeadTimeoutError(new DOMException('Aborted', 'AbortError')), true);
-  assert.equal(
-    isLeadTimeoutError(new Error('fetch failed', { cause: new DOMException('Timeout', 'TimeoutError') })),
-    true,
-  );
-  assert.equal(isLeadTimeoutError(new TypeError('Failed to fetch')), false);
+test('needsNewLeadAttempt is true only when job-kit spent the submissionId', () => {
+  assert.equal(needsNewLeadAttempt(403, 'turnstile_failed'), true);
+  assert.equal(needsNewLeadAttempt(409, 'idempotency_payload_conflict'), true);
+  // 503 must keep the id and token: the id is the Siteverify idempotency key.
+  assert.equal(needsNewLeadAttempt(503, 'turnstile_unavailable'), false);
+  assert.equal(needsNewLeadAttempt(503, 'queue_unavailable'), false);
+  assert.equal(needsNewLeadAttempt(403, 'origin_not_allowed'), false);
+  for (const status of [400, 404, 413, 429, 500]) {
+    assert.equal(needsNewLeadAttempt(status, ''), false, String(status));
+  }
+});
+
+test('email rule matches job-kit z.email()', () => {
+  const accepted = [
+    'ada@example.com',
+    '  Ada@Example.COM ',
+    "o'brien+news@mail.example.co",
+    'a_b-c.d@sub-domain.example.org',
+    `${'a'.repeat(LEAD_LIMITS.emailMax - '@example.com'.length)}@example.com`,
+  ];
+  const rejected = [
+    'user@example..com',
+    'a@b.c',
+    'user@127.0.0.1',
+    '.ada@example.com',
+    'ada.@example.com',
+    'a..b@example.com',
+    'ada@exa_mple.com',
+    'ada@-example.com',
+    'ada!@example.com',
+    'adä@example.com',
+    'ada@example',
+    `${'a'.repeat(LEAD_LIMITS.emailMax - '@example.com'.length + 1)}@example.com`,
+  ];
+  for (const email of accepted) {
+    const result = validateLeadFields(contactFields({ email }));
+    assert.equal(result.ok, true, `${email} should pass`);
+    assert.equal(result.value.email, email.trim().toLowerCase());
+  }
+  for (const email of rejected) {
+    const result = validateLeadFields(contactFields({ email }));
+    assert.equal(result.errors.email, FIELD_MESSAGES.email, `${email} should fail`);
+  }
+});
+
+test('company rejects double quotes like job-kit and keeps apostrophes', () => {
+  const quoted = validateLeadFields(contactFields({ company: 'Ada "Engines" Ltd' }));
+  assert.equal(quoted.ok, false);
+  assert.equal(quoted.errors.company, FIELD_MESSAGES.company);
+  assert.equal(validateLeadFields(contactFields({ company: "O'Brien & Co" })).ok, true);
+
+  // job-kit sends only the field path, so the copy must cover both reasons.
+  const api = interpretLeadResponse(400, { error: 'payload_invalid', details: ['company'] });
+  assert.match(api.fieldErrors.company, /160 characters/);
+  assert.match(api.fieldErrors.company, /double quotes/);
 });
