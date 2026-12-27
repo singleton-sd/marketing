@@ -84,6 +84,26 @@ test('CMS admin script has an exact version and an integrity hash', () => {
   assert.match(script, /crossorigin="anonymous"/);
 });
 
+test('files that the CMS imports later have an integrity hash', () => {
+  const html = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/index.html'),
+    'utf8',
+  );
+  const cms = html.match(/src="(.+@sveltia\/cms@[\d.]+\/dist\/)/)[1];
+  const map = html.match(/<script type="importmap">([\s\S]+?)<\/script>/);
+  assert.ok(map.index < html.indexOf(`src="${cms}`), 'the map comes first');
+  const { integrity } = JSON.parse(map[1]);
+  assert.ok(integrity[`${cms}chunks/workflow.js`]);
+  for (const [url, hash] of Object.entries(integrity)) {
+    assert.match(
+      url,
+      /^https:\/\/unpkg\.com\/(@[\w-]+\/)?[\w-]+@\d+\.\d+\.\d+\//,
+    );
+    assert.match(hash, /^sha384-[\w+/]{64}$/);
+    if (url.includes('@sveltia/cms@')) assert.ok(url.startsWith(cms), url);
+  }
+});
+
 test('CMS leaves empty optional fields out and cleans upload names', () => {
   const yaml = readFileSync(
     join(dirname(fileURLToPath(import.meta.url)), '../../public/admin/config.yml'),
