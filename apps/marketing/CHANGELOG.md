@@ -2,6 +2,14 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.10.2 — 2026-12-27
+
+### Fixed
+
+- Stop losing real form submissions
+
+  Real contact and waitlist messages no longer get dropped or stuck.
+
 ## 0.10.1 — 2026-12-27
 
 ### Fixed

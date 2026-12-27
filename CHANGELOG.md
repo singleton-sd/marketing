@@ -2,6 +2,9 @@
 
 ## 2026-12-27
 
+- **[@singleton-sd/marketing](apps/marketing/CHANGELOG.md)** `0.10.1` → `0.10.2` (patch)
+## 2026-12-27
+
 - **[@singleton-sd/marketing](apps/marketing/CHANGELOG.md)** `0.10.0` → `0.10.1` (patch)
 ## 2026-12-27
 

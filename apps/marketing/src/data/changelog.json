@@ -2,6 +2,17 @@
   "product": "@singleton-sd/marketing",
   "releases": [
     {
+      "version": "0.10.2",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "type": "Fixed",
+          "summary": "Stop losing real form submissions",
+          "reason": "Real contact and waitlist messages no longer get dropped or stuck."
+        }
+      ]
+    },
+    {
       "version": "0.10.1",
       "date": "2026-12-27",
       "changes": [
