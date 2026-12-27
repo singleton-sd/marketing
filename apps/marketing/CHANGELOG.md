@@ -2,6 +2,28 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.10.0 — 2026-12-27
+
+### New
+
+- Replace Decap CMS with Sveltia CMS
+
+  Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr
+
+### Fixed
+
+- Check the files the CMS loads later
+
+  Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr
+
+- Tell editors which line breaks show
+
+  Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr
+
+- Say what a blank CMS field does
+
+  Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr
+
 ## 0.9.0 — 2026-12-15
 
 ### New

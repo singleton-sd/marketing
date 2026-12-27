@@ -2,6 +2,32 @@
   "product": "@singleton-sd/marketing",
   "releases": [
     {
+      "version": "0.10.0",
+      "date": "2026-12-27",
+      "changes": [
+        {
+          "type": "New",
+          "summary": "Replace Decap CMS with Sveltia CMS",
+          "reason": "Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr"
+        },
+        {
+          "type": "Fixed",
+          "summary": "Check the files the CMS loads later",
+          "reason": "Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr"
+        },
+        {
+          "type": "Fixed",
+          "summary": "Tell editors which line breaks show",
+          "reason": "Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr"
+        },
+        {
+          "type": "Fixed",
+          "summary": "Say what a blank CMS field does",
+          "reason": "Claude-Session: https://claude.ai/code/session_018uywd1nYjkN3CYGCERDYnr"
+        }
+      ]
+    },
+    {
       "version": "0.9.0",
       "date": "2026-12-15",
       "changes": [
