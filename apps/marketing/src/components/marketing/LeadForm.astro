@@ -167,14 +167,15 @@ const reachItems: ReachItem[] = [
               />
             </div>
 
+            {/* Sent as `website`. Browsers autofill on name, id, and label, so none may say so. */}
             <div
               class="lead-honeypot"
               aria-hidden="true"
             >
-              <label for={`${prefix}-website`}>Website</label>
+              <label for={`${prefix}-hp-trap`}>Leave blank</label>
               <input
-                id={`${prefix}-website`}
-                name="website"
+                id={`${prefix}-hp-trap`}
+                name="ssd_hp_trap"
                 type="text"
                 tabindex="-1"
                 autocomplete="off"
@@ -304,13 +305,12 @@ const reachItems: ReachItem[] = [
   import {
     FETCH_TIMEOUT_MS,
     GENERIC_RETRY,
-    TEMP_UNAVAILABLE,
     buildLeadPayload,
     createSubmissionId,
     interpretLeadResponse,
-    isLeadTimeoutError,
     leadRequestHeaders,
     leadTimeoutSignal,
+    needsNewLeadAttempt,
     resolveLeadsApiUrl,
   } from '../../lib/lead-form.mjs';
 
@@ -434,7 +434,7 @@ const reachItems: ReachItem[] = [
     function readFields(): Parameters<typeof buildLeadPayload>[0] {
       const consent = named('consent') as HTMLInputElement | null;
       const marketing = named('marketingOptIn') as HTMLInputElement | null;
-      const website = named('website') as HTMLInputElement | null;
+      const honeypot = named('ssd_hp_trap') as HTMLInputElement | null;
       const product = named('product') as HTMLSelectElement | null;
       const feature = named('feature') as HTMLInputElement | null;
       const phone = named('phone') as HTMLInputElement | null;
@@ -455,7 +455,7 @@ const reachItems: ReachItem[] = [
         consent: Boolean(consent?.checked),
         marketingOptIn: Boolean(marketing?.checked),
         turnstileToken,
-        website: website?.value ?? '',
+        website: honeypot?.value ?? '',
       };
     }
 
@@ -607,12 +607,13 @@ const reachItems: ReachItem[] = [
         reportSubmitFailed(mapStatusToKind(response.status, errorCode), response.status);
         applyErrors(result.fieldErrors);
         showFormError(result.message);
-        resetTurnstile();
-      } catch (err) {
-        const timedOut = isLeadTimeoutError(err);
-        showFormError(timedOut ? TEMP_UNAVAILABLE : GENERIC_RETRY);
+        if (needsNewLeadAttempt(response.status, errorCode)) {
+          submissionId = createSubmissionId();
+          resetTurnstile();
+        }
+      } catch {
+        showFormError(GENERIC_RETRY);
         reportSubmitFailed('network', 0);
-        resetTurnstile();
       } finally {
         timeout.clear();
         turnstileGate.settle();

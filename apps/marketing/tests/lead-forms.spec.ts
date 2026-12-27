@@ -23,8 +23,10 @@ async function stubTurnstile(page: Page) {
             return 'pw-widget';
           },
           reset: function () {
+            window.__pwTurnstileResets = (window.__pwTurnstileResets || 0) + 1;
+            var token = 'test-turnstile-token-' + window.__pwTurnstileResets;
             queueMicrotask(function () {
-              if (window.__pwTurnstileCb) window.__pwTurnstileCb('test-turnstile-token');
+              if (window.__pwTurnstileCb) window.__pwTurnstileCb(token);
             });
           },
         };
@@ -121,8 +123,10 @@ test.beforeEach(async ({ page }) => {
         return 'pw-widget';
       },
       reset() {
+        window.__pwTurnstileResets = (window.__pwTurnstileResets || 0) + 1;
+        const token = `test-turnstile-token-${window.__pwTurnstileResets}`;
         queueMicrotask(function () {
-          if (window.__pwTurnstileCb) window.__pwTurnstileCb('test-turnstile-token');
+          if (window.__pwTurnstileCb) window.__pwTurnstileCb(token);
         });
       },
     };
@@ -197,6 +201,23 @@ test('contact form shows API field errors and a generic retry on 5xx', async ({ 
   await expect(page.getByRole('button', { name: 'Send message' })).toBeEnabled();
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText('We could not send your message. Please try again shortly.')).toBeVisible();
+});
+
+test('contact form stops a company name job-kit would reject', async ({ page }) => {
+  let posts = 0;
+  await mockLeads(page, async (route) => {
+    posts += 1;
+    await route.fulfill({ status: 202, contentType: 'application/json', body: '{}' });
+  });
+
+  await page.goto('/contact/');
+  await expect(page.getByRole('button', { name: 'Send message' })).toBeEnabled();
+  await fillContact(page);
+  await page.getByLabel('Company').fill('Ada "Engines" Ltd');
+  await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.getByLabel('Company')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText(/without double quotes/)).toBeVisible();
+  expect(posts).toBe(0);
 });
 
 test('contact submit is disabled in the initial HTML without JavaScript', async ({
@@ -370,6 +391,84 @@ async function expectOneSubmitFailed(
 }
 
 for (const spec of FORM_SPECS) {
+  test(`${spec.form} honeypot survives browser autofill and still catches bots`, async ({
+    page,
+  }) => {
+    const websites: unknown[] = [];
+    await mockLeads(page, async (route) => {
+      websites.push((route.request().postDataJSON() as Record<string, unknown>).website);
+      await route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
+    });
+
+    await page.goto(spec.path);
+    const button = page.getByRole('button', { name: spec.button });
+    await expect(button).toBeEnabled();
+    await spec.fill(page);
+    // Autofill matches on name, id, and label text, and ignores autocomplete="off".
+    await page.evaluate(() => {
+      for (const input of document.querySelectorAll<HTMLInputElement>('[data-lead-form] input')) {
+        const label = input.labels?.[0]?.textContent ?? '';
+        if (/website|url|homepage/i.test(`${input.name} ${input.id} ${label}`)) {
+          input.value = 'https://ada.example.com';
+        }
+      }
+    });
+    await button.click();
+    await expect.poll(() => websites).toEqual(['']);
+
+    await page.locator('.lead-honeypot input').evaluate((input: HTMLInputElement) => {
+      input.value = 'spam';
+    });
+    await expect(button).toBeEnabled();
+    await button.click();
+    await expect.poll(() => websites).toEqual(['', 'spam']);
+  });
+
+  test(`${spec.form} renews submissionId and token only after turnstile_failed or 409`, async ({
+    page,
+  }) => {
+    const replies = [
+      { status: 403, error: 'turnstile_failed', renews: true },
+      { status: 409, error: 'idempotency_payload_conflict', renews: true },
+      { status: 503, error: 'turnstile_unavailable', renews: false },
+      { status: 500, error: 'upstream_failed', renews: false },
+      { status: 0, error: '', renews: false },
+    ];
+    const attempts: string[][] = [];
+    await mockLeads(page, async (route) => {
+      const body = route.request().postDataJSON() as Record<string, string>;
+      const reply = replies[attempts.length];
+      attempts.push([body.submissionId, body.turnstileToken]);
+      if (reply?.status === 0) {
+        await route.abort('failed');
+        return;
+      }
+      await route.fulfill({
+        status: reply?.status ?? 202,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: reply?.error }),
+      });
+    });
+
+    await page.goto(spec.path);
+    const button = page.getByRole('button', { name: spec.button });
+    await expect(button).toBeEnabled();
+    await spec.fill(page);
+    for (let i = 0; i <= replies.length; i += 1) {
+      await expect(button).toBeEnabled();
+      await button.click();
+      await expect.poll(() => attempts.length).toBe(i + 1);
+    }
+    await expect(page.locator('[data-lead-success]')).toBeVisible();
+
+    replies.forEach((reply, i) => {
+      const [id, token] = attempts[i];
+      const [nextId, nextToken] = attempts[i + 1];
+      expect(nextId !== id, `submissionId after ${reply.status}`).toBe(reply.renews);
+      expect(nextToken !== token, `token after ${reply.status}`).toBe(reply.renews);
+    });
+  });
+
   test(`${spec.form} reports network Faro event when fetch is blocked`, async ({ page }) => {
     const { events: faroEvents, posts } = await stubFaroCollector(page);
     await mockLeads(page, async (route) => {
@@ -405,7 +504,7 @@ for (const spec of FORM_SPECS) {
     await spec.fill(page);
     await button.click();
     await expect(
-      page.getByText('This form is temporarily unavailable. Please try again later.'),
+      page.getByText('We could not send your message. Please try again shortly.'),
     ).toBeVisible({ timeout: 20_000 });
     await expectOneSubmitFailed(faroEvents, spec, 'network', '0');
   });
