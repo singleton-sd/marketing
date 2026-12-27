@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -53,12 +65,15 @@ test('versionsFromTags selects and semantically orders tags for one product', ()
   );
 });
 
-test('isReleaseCommitMessage matches chore(release) and [skip ci]', () => {
+test('isReleaseCommitMessage matches chore(release) and a [skip ci] subject trailer', () => {
   assert.equal(isReleaseCommitMessage('chore(release): v0.8.0 [skip ci]'), true);
   assert.equal(isReleaseCommitMessage('chore(release): package versions\n\n- @singleton-sd/marketing@0.8.0'), true);
   assert.equal(isReleaseCommitMessage('feat: MKT-12 Add something [skip ci]'), true);
+  assert.equal(isReleaseCommitMessage('feat: Add something [skip ci] (#12)'), true);
   assert.equal(isReleaseCommitMessage('chore: Release package versions'), true);
   assert.equal(isReleaseCommitMessage('feat: MKT-12 Add intake'), false);
+  assert.equal(isReleaseCommitMessage('feat: Explain [skip ci] in the docs'), false);
+  assert.equal(isReleaseCommitMessage('feat: Add intake\n\nThe bot uses [skip ci].'), false);
 });
 
 test('formatReleaseCommitMessage uses chore(release) and [skip ci]', () => {
@@ -98,6 +113,13 @@ test('deriveIncrement treats a breaking ! on any conventional type as major', ()
 test('deriveIncrement classifies from the subject, not the body', () => {
   assert.equal(deriveIncrement(['fix: Correct help text\n\nfeat: Add intake']), 'patch');
   assert.equal(deriveIncrement(['docs: Explain install\n\nfeat: Add intake']), null);
+});
+
+test('deriveIncrement still counts a feat whose body mentions [skip ci]', () => {
+  assert.equal(
+    deriveIncrement(['fix: Patch labels', 'feat: Add intake\n\nRelease commits carry [skip ci].']),
+    'minor',
+  );
 });
 
 test('shouldConfirmExistingPublication is a retry when the latest tag is HEAD', () => {
@@ -296,4 +318,242 @@ test('tag push helpers never push a branch', () => {
   const tagPushFn = source.slice(source.indexOf('export function tagPushArgs'));
   assert.doesNotMatch(tagPushFn, /HEAD:main/);
   assert.doesNotMatch(tagPushFn, /git push origin main/);
+});
+
+/**
+ * A copy of the release scripts in a temporary repo with a bare origin. `gh` and
+ * `pnpm` are stubs: `gh` stores each GitHub Release as a file of notes.
+ * @param {import('node:test').TestContext} t
+ */
+function releaseRepo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'git-release-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const origin = join(dir, 'origin.git');
+  const releases = join(dir, 'releases');
+  const bin = join(dir, 'bin');
+  for (const path of [releases, bin]) mkdirSync(path);
+  const stubs = {
+    pnpm: 'echo "[{\\"name\\":\\"@singleton-sd/marketing\\",\\"path\\":\\"$PWD/apps/marketing\\"}]"',
+    gh: `f="${releases}/$(echo "$3" | tr / _)"
+case "$2" in view) test -f "$f" ;; create) printf '%s\\n' "$7" > "$f" ;; esac`,
+  };
+  for (const [name, body] of Object.entries(stubs)) {
+    writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(bin, name), 0o755);
+  }
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_SYSTEM: '/dev/null',
+    GIT_AUTHOR_NAME: 'bot',
+    GIT_AUTHOR_EMAIL: 'bot@example.com',
+    GIT_COMMITTER_NAME: 'bot',
+    GIT_COMMITTER_EMAIL: 'bot@example.com',
+    GITHUB_OUTPUT: '',
+  };
+  const exec = (cwd, file, ...args) => spawnSync(file, args, { cwd, env, encoding: 'utf8' });
+  const git = (cwd, ...args) => {
+    const result = exec(cwd, 'git', ...args);
+    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  let clones = 0;
+  /** A fresh checkout, as every CI run gets. */
+  const clone = () => {
+    const path = join(dir, `run-${(clones += 1)}`);
+    git(dir, 'clone', '-q', origin, path);
+    symlinkSync(join(here, '../node_modules'), join(path, 'node_modules'));
+    return path;
+  };
+  const commit = (cwd, message) => {
+    writeFileSync(join(cwd, 'apps/marketing/page.txt'), message);
+    git(cwd, 'add', 'apps');
+    git(cwd, 'commit', '-q', '-m', message);
+    git(cwd, 'push', '-q', 'origin', 'HEAD:main');
+    return git(cwd, 'rev-parse', 'HEAD');
+  };
+
+  git(dir, 'init', '-q', '--bare', '-b', 'main', origin);
+  const seed = join(dir, 'seed');
+  mkdirSync(join(seed, 'apps/marketing'), { recursive: true });
+  mkdirSync(join(seed, 'scripts'));
+  for (const file of ['git-release.mjs', 'release-changed.mjs', 'client-changelog.mjs']) {
+    cpSync(join(here, file), join(seed, 'scripts', file));
+  }
+  writeFileSync(join(seed, '.gitignore'), 'node_modules\n');
+  writeFileSync(
+    join(seed, 'apps/marketing/package.json'),
+    '{\n  "name": "@singleton-sd/marketing",\n  "version": "0.9.0"\n}\n',
+  );
+  git(seed, 'init', '-q', '-b', 'main');
+  git(seed, 'remote', 'add', 'origin', origin);
+  git(seed, 'add', '.');
+  const release = formatReleaseCommitMessage([
+    { name: '@singleton-sd/marketing', next: '0.9.0', tag: '@singleton-sd/marketing@0.9.0' },
+  ]);
+  git(seed, 'commit', '-q', '-m', release);
+  git(seed, 'tag', '-a', '@singleton-sd/marketing@0.9.0', '-m', 'v0.9.0');
+  git(seed, 'push', '-q', '--tags', 'origin', 'main');
+  writeFileSync(join(releases, '@singleton-sd_marketing@0.9.0'), '');
+
+  return {
+    dir,
+    origin,
+    git,
+    clone,
+    commit,
+    run: (cwd, ...args) => exec(cwd, 'node', 'scripts/release-changed.mjs', ...args),
+    tagSha: (version) =>
+      exec(origin, 'git', 'rev-parse', '-q', '--verify', `@singleton-sd/marketing@${version}^{commit}`)
+        .stdout.trim(),
+    notes: (version) => {
+      const file = join(releases, `@singleton-sd_marketing@${version}`);
+      return existsSync(file) ? readFileSync(file, 'utf8') : null;
+    },
+  };
+}
+
+/** Release 0.10.0 with a rejected tag push, and return its commit on main. */
+function failTagPush(repo) {
+  repo.commit(repo.clone(), 'feat: Add search');
+  const hook = join(repo.origin, 'hooks/update');
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, '#!/bin/sh\ncase "$1" in refs/tags/*) exit 1 ;; esac\n');
+  chmodSync(hook, 0o755);
+  assert.notEqual(repo.run(repo.clone(), '--ci').status, 0);
+  rmSync(hook);
+  const bump = repo.git(repo.origin, 'rev-parse', 'main');
+  assert.match(repo.git(repo.origin, 'log', '-1', '--format=%s', bump), /^chore\(release\): v0\.10\.0/);
+  assert.equal(repo.tagSha('0.10.0'), '');
+  return bump;
+}
+
+test('a re-run tags the bump commit after the tag push failed and main moved on', (t) => {
+  const repo = releaseRepo(t);
+  const bump = failTagPush(repo);
+  const head = repo.commit(repo.clone(), 'docs: Update README');
+
+  const rerun = repo.run(repo.clone(), '--ci');
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.equal(repo.tagSha('0.10.0'), bump);
+  assert.match(repo.notes('0.10.0'), /Add search/);
+  assert.equal(repo.git(repo.origin, 'rev-parse', 'main'), head, 'no second release commit');
+});
+
+test('a re-run releases later commits on top of the recovered version', (t) => {
+  const repo = releaseRepo(t);
+  const bump = failTagPush(repo);
+  const head = repo.commit(repo.clone(), 'fix: Correct footer');
+
+  const planned = repo.clone();
+  const out = join(repo.dir, 'plan');
+  const prepare = repo.run(planned, '--prepare', out);
+  assert.equal(prepare.status, 0, prepare.stderr);
+  const plan = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8'));
+  assert.deepEqual(
+    plan.targets.map(({ kind, tag, sha }) => [kind, tag, sha]),
+    [
+      ['confirm', '@singleton-sd/marketing@0.10.0', bump],
+      ['release', '@singleton-sd/marketing@0.10.1', null],
+    ],
+  );
+  assert.doesNotMatch(readFileSync(join(out, 'notes/0.md'), 'utf8'), /Correct footer/);
+
+  const rerun = repo.run(repo.clone(), '--ci');
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.equal(repo.tagSha('0.10.0'), bump);
+  assert.equal(repo.git(repo.origin, 'rev-parse', '@singleton-sd/marketing@0.10.1~1'), head);
+  assert.doesNotMatch(repo.notes('0.10.0'), /Correct footer/);
+  assert.match(repo.notes('0.10.1'), /Correct footer/);
+  assert.doesNotMatch(repo.notes('0.10.1'), /Add search/);
+});
+
+test('a version set outside a release commit is never tagged', (t) => {
+  const repo = releaseRepo(t);
+  const work = repo.clone();
+  const file = join(work, 'apps/marketing/package.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('0.9.0', '0.12.0'));
+  repo.commit(work, 'chore: Set the version by hand [skip ci]');
+  repo.commit(work, 'docs: Tidy');
+
+  const run = repo.run(repo.clone(), '--ci');
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(repo.tagSha('0.12.0'), '');
+});
+
+test('a version rolled back by hand does not block the next release', (t) => {
+  const repo = releaseRepo(t);
+  repo.commit(repo.clone(), 'feat: Add search');
+  assert.equal(repo.run(repo.clone(), '--ci').status, 0);
+  const released = repo.tagSha('0.9.0');
+
+  const work = repo.clone();
+  const file = join(work, 'apps/marketing/package.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('0.10.0', '0.9.0'));
+  repo.commit(work, 'chore: Roll back version [skip ci]');
+  repo.commit(work, 'fix: Correct footer');
+
+  const out = join(repo.dir, 'plan');
+  const prepare = repo.run(repo.clone(), '--prepare', out);
+  assert.equal(prepare.status, 0, prepare.stderr);
+  const plan = JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8'));
+  assert.deepEqual(plan.targets.map(({ kind, tag }) => [kind, tag]), [
+    ['release', '@singleton-sd/marketing@0.10.1'],
+  ]);
+  assert.equal(repo.tagSha('0.9.0'), released);
+});
+
+test('a merge that restores an older version does not release it again', (t) => {
+  const repo = releaseRepo(t);
+  repo.commit(repo.clone(), 'feat: Add search');
+  assert.equal(repo.run(repo.clone(), '--ci').status, 0);
+
+  const work = repo.clone();
+  const file = join(work, 'apps/marketing/package.json');
+  repo.git(work, 'checkout', '-q', '-b', 'old', '@singleton-sd/marketing@0.9.0');
+  repo.git(work, 'commit', '-q', '--allow-empty', '-m', 'docs: Old branch');
+  repo.git(work, 'checkout', '-q', 'main');
+  repo.git(work, 'merge', '-q', '--no-ff', '--no-commit', 'old');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('0.10.0', '0.9.0'));
+  repo.commit(work, 'chore: Merge old');
+  assert.equal(repo.git(work, 'rev-list', '--merges', '--count', 'HEAD'), '1');
+  repo.commit(work, 'docs: Update README');
+
+  const out = join(repo.dir, 'plan');
+  const prepare = repo.run(repo.clone(), '--prepare', out);
+  assert.equal(prepare.status, 0, prepare.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'plan.json'), 'utf8')).targets, []);
+});
+
+test('selectRetryTargets leaves a prerelease version alone', () => {
+  assert.deepEqual(
+    selectRetryTargets({
+      packages: [{ name: '@singleton-sd/marketing', version: '1.0.0-beta.1', path: '/m' }],
+      lastFor: () => null,
+      lastTagShaFor: () => null,
+      headSha: 'abc',
+      headMessage: 'docs: x',
+      releaseShaFor: () => 'def',
+    }),
+    [],
+  );
+});
+
+test('a tag left behind by a rewritten main does not block later releases', (t) => {
+  const repo = releaseRepo(t);
+  repo.commit(repo.clone(), 'feat: Add search');
+  assert.equal(repo.run(repo.clone(), '--ci').status, 0);
+  const tagged = repo.tagSha('0.10.0');
+
+  const work = repo.clone();
+  repo.git(work, 'commit', '-q', '--amend', '--no-edit', '--date', '2020-01-01T00:00:00Z');
+  assert.notEqual(repo.git(work, 'rev-parse', 'HEAD'), tagged);
+  repo.git(work, 'push', '-q', '--force', 'origin', 'HEAD:main');
+  repo.commit(work, 'fix: Correct footer');
+
+  const rerun = repo.run(repo.clone(), '--ci');
+  assert.equal(rerun.status, 0, rerun.stderr);
+  assert.equal(repo.tagSha('0.10.0'), tagged);
+  assert.notEqual(repo.tagSha('0.11.0'), '');
 });

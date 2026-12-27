@@ -34,6 +34,9 @@ export function listGitTags() {
 }
 
 /**
+ * `[skip ci]` counts only at the end of the subject, before the `(#N)` a squash
+ * merge adds. Anywhere else it is text about CI, and the commit still counts
+ * toward the next version.
  * @param {string | null | undefined} message
  */
 export function isReleaseCommitMessage(message) {
@@ -41,7 +44,7 @@ export function isReleaseCommitMessage(message) {
   const subject = text.split('\n')[0] ?? '';
   return (
     /^chore\(release\)/i.test(subject) ||
-    /\[skip ci\]/i.test(text) ||
+    /\[skip ci\]\s*(?:\(#\d+\)\s*)?$/i.test(subject) ||
     /^chore:\s*Release/i.test(subject)
   );
 }
@@ -143,12 +146,46 @@ export function shouldRetryPublication(headMessage, last, headSha, lastTagSha) {
 /** @typedef {{ name: string, version: string, tag: string, path: string, sha: string }} RetryTarget */
 
 /**
+ * SHA of the release commit that set `version` in `packageJson`, or null when
+ * any other commit set it, such as a version set or rolled back by hand. A
+ * release commit lists `tag` in its body (see formatReleaseCommitMessage). This
+ * is the only commit that a missing `tag` may point at.
+ *
+ * @param {string} packageJson path from the repo root
+ * @param {string} version
+ * @param {string} tag
+ * @param {(args: string[]) => string} [git]
+ * @returns {string | null}
+ */
+export function releaseCommitFor(packageJson, version, tag, git = (args) => runGit(args)) {
+  /** @param {string} ref */
+  const setsVersion = (ref) => {
+    try {
+      return JSON.parse(git(['show', `${ref}:${packageJson}`])).version === version;
+    } catch {
+      return false; // The file does not exist at this commit.
+    }
+  };
+  const commits = git(['log', '--format=%H %P', 'HEAD', '--', packageJson]).split('\n');
+  for (const line of commits.filter(Boolean)) {
+    const [sha, ...parents] = line.trim().split(' ');
+    if (!setsVersion(sha) || parents.some(setsVersion)) continue;
+    const [subject, ...body] = git(['log', '-1', '--format=%B', sha]).split('\n');
+    return /^chore\(release\)/i.test(subject) && body.includes(`- ${tag}`) ? sha : null;
+  }
+  return null;
+}
+
+/**
  * Packages to confirm (tag + GitHub Release). Independent packages whose
  * version still matches their last tag are skipped unless that tag is
  * missing its GitHub Release.
  *
  * Confirm at the existing tag SHA when one exists. Never retarget a tag onto
- * a newer HEAD (for example a later documentation commit).
+ * a newer HEAD (for example a later documentation commit). A version with no
+ * tag is confirmed at the commit `releaseShaFor` returns, so a failed tag
+ * push is recovered after main moves on. Without `releaseShaFor`, only a
+ * release commit at HEAD counts.
  *
  * @param {{
  *   packages: RetryPackage[],
@@ -157,6 +194,7 @@ export function shouldRetryPublication(headMessage, last, headSha, lastTagSha) {
  *   headSha: string,
  *   headMessage: string,
  *   githubReleaseMissingFor?: (tag: string) => boolean,
+ *   releaseShaFor?: (pkg: RetryPackage) => string | null,
  * }} input
  * @returns {RetryTarget[]}
  */
@@ -167,8 +205,8 @@ export function selectRetryTargets({
   headSha,
   headMessage,
   githubReleaseMissingFor,
+  releaseShaFor = () => (isReleaseCommitMessage(headMessage) ? headSha : null),
 }) {
-  const releaseHead = isReleaseCommitMessage(headMessage);
   /** @type {RetryTarget[]} */
   const targets = [];
 
@@ -198,16 +236,21 @@ export function selectRetryTargets({
         path: pkg.path,
         sha: lastTagSha,
       });
-      continue;
     }
 
-    if (releaseHead && (!last || last.version !== pkg.version)) {
+    // Only a stable version above the last release can be missing its tag.
+    const mayBeUntagged =
+      semver.valid(pkg.version) &&
+      !semver.prerelease(pkg.version) &&
+      (!last || semver.gt(pkg.version, last.version));
+    const releaseSha = mayBeUntagged ? releaseShaFor(pkg) : null;
+    if (releaseSha) {
       targets.push({
         name: pkg.name,
         version: pkg.version,
         tag: tagNameFor(pkg.name, pkg.version),
         path: pkg.path,
-        sha: headSha,
+        sha: releaseSha,
       });
     }
   }

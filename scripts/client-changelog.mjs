@@ -25,28 +25,77 @@ export function stripTicketPrefixes(text) {
   return summary.replace(/\s+\(#\d+\)$/, '').trim();
 }
 
+const MARKDOWN_BLOCK = /^(?:[-*+]|\d+\.|#{1,6})\s/;
+const TRAILER = /^(?:breaking change|ticket|clickup|agent|[a-z-]+-(?:by|session|id)):/i;
+/** Right after prose, any capitalised `Token: value` line is a trailer. */
+const TRAILER_AFTER_PROSE = /^[A-Z][\w-]*:\s/;
+const REFERENCE_WORDS =
+  /^(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?|refs?|part of|relate[sd] to|see(?: also)?|link)\b:?/i;
+const REFERENCE = /^(?:[^#]*#\d+|(?:AI|DS|GH|MKT|SSD)-\d+|86[a-z0-9]{5,}|https?:\/\/\S+)\.?$/i;
+/** After a word such as `Refs`, any ticket ID or commit SHA counts too. */
+const NAMED_REFERENCE = /^(?:[A-Z]{1,5}-\d[a-z0-9]*|[0-9a-f]{7,40})\.?$/i;
+
+/** A line of only ticket IDs or URLs, such as `Closes #12, MKT-3`. */
+function isReferenceLine(line) {
+  const list = line.replace(REFERENCE_WORDS, '');
+  const isNamed = list !== line;
+  const words = list.split(/[\s,()]+/).filter((word) => word && word !== '.' && word !== 'and');
+  return (
+    words.length > 0 &&
+    words.every((word) => REFERENCE.test(word) || (isNamed && NAMED_REFERENCE.test(word)))
+  );
+}
+
+const isTrailer = (line) => TRAILER.test(line) || isReferenceLine(line);
+
+/**
+ * First prose paragraph of a commit body on one line. Markdown lists and
+ * headings, with their indented continuation lines, and trailers are not prose.
+ */
+function firstParagraph(lines) {
+  const prose = [];
+  let inBlock = false;
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (prose.length && TRAILER_AFTER_PROSE.test(line)) break;
+    const startsBlock = MARKDOWN_BLOCK.test(line) || isTrailer(line);
+    const isProse = line && !startsBlock && !(inBlock && /^\s/.test(raw));
+    if (isProse) prose.push(line);
+    else if (prose.length) break;
+    inBlock = startsBlock || (inBlock && Boolean(line) && !isProse);
+  }
+  return prose.join(' ');
+}
+
+/** The list that opens a `BREAKING CHANGE:` footer, on one line. */
+function firstList(lines) {
+  const items = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line && !items.length) continue;
+    if (!line || isTrailer(line) || TRAILER_AFTER_PROSE.test(line)) break;
+    if (MARKDOWN_BLOCK.test(line)) items.push(line.replace(MARKDOWN_BLOCK, '').trim());
+    else if (!items.length) break;
+    else items[items.length - 1] += ` ${line}`;
+  }
+  return items.join('; ');
+}
+
 /** Convert the conventional commits consumed by release into public copy. */
 export function clientFacingChanges(messages) {
   return messages.flatMap((message) => {
     const [subject = '', ...bodyLines] = message.split('\n');
     const match = subject.match(/^([a-z]+)(?:\([^)]*\))?(!)?:\s*(.+)$/i);
-    const breakingFooter = message.match(/^BREAKING CHANGE:\s*(.+)$/im)?.[1]?.trim();
-    const isBreaking = Boolean(match?.[2] || breakingFooter);
+    const footer = message.match(/^BREAKING CHANGE:\s*([^]+)$/im)?.[1];
+    const isBreaking = Boolean(match?.[2] || footer);
     if (!match || (!isBreaking && !Object.hasOwn(CHANGE_TYPES, match[1].toLowerCase()))) {
       return [];
     }
 
     const summary = stripTicketPrefixes(match[3]);
+    const footerLines = footer?.split('\n') ?? [];
     const reason =
-      breakingFooter ??
-      bodyLines
-        .map((line) => line.trim())
-        .filter(
-          (line) =>
-            line &&
-            !/^(?:[-*+]\s+|\d+\.\s+|#{1,6}\s+)/.test(line) &&
-            !/^(breaking change|closes|fixes|refs|co-authored-by):/i.test(line),
-        )[0];
+      firstList(footerLines) || firstParagraph(footerLines) || firstParagraph(bodyLines);
 
     return [
       {

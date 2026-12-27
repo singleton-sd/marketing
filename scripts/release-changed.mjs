@@ -44,6 +44,7 @@ import {
   listGitTags,
   nextFreeVersion,
   pushCommitToMain,
+  releaseCommitFor,
   runGit,
   selectRetryTargets,
   tagNameFor,
@@ -290,8 +291,7 @@ function notesForPackage(pkg, tags) {
   const previous = versionsFromTags(pkg.name, tags)
     .filter((entry) => entry.version !== pkg.version && isAncestorOfHead(entry.tag))
     .at(-1);
-  const until = commitForTag(pkg.tag) ? pkg.tag : 'HEAD';
-  const messages = getCommitMessagesBetween(previous?.tag ?? null, until, watchPathsFor(pkg));
+  const messages = getCommitMessagesBetween(previous?.tag ?? null, pkg.sha, watchPathsFor(pkg));
   return formatGitHubReleaseNotes(pkg.version, messages, deriveIncrement(messages));
 }
 
@@ -334,7 +334,7 @@ function confirmExistingPublication(packages, tags) {
  * @param {string[]} tags
  * @param {string} headSha
  * @param {string} headMessage
- * @returns {'none' | 'stop' | 'continue'}
+ * @returns {{ next: 'none' | 'stop' | 'continue', targets: import('./git-release.mjs').RetryTarget[] }}
  */
 function retryExistingPublicationIfNeeded(tags, headSha, headMessage) {
   const targets = selectRetryTargets({
@@ -344,12 +344,19 @@ function retryExistingPublicationIfNeeded(tags, headSha, headMessage) {
     headSha,
     headMessage,
     githubReleaseMissingFor: CI || PREPARE ? (tag) => !githubReleaseExists(tag) : undefined,
+    releaseShaFor: (pkg) => {
+      const tag = tagNameFor(pkg.name, pkg.version);
+      // The tag is on a commit that main no longer has. Never move it.
+      if (tags.includes(tag)) return null;
+      const packageJson = relative(ROOT, join(pkg.path, 'package.json')).replace(/\\/g, '/');
+      return releaseCommitFor(packageJson, pkg.version, tag);
+    },
   });
-  if (targets.length === 0) return 'none';
+  if (targets.length === 0) return { next: 'none', targets };
   confirmExistingPublication(targets, tags);
   const headCovered =
     isReleaseCommitMessage(headMessage) || targets.some((target) => target.sha === headSha);
-  return headCovered ? 'stop' : 'continue';
+  return { next: headCovered ? 'stop' : 'continue', targets };
 }
 
 function main() {
@@ -366,13 +373,13 @@ function main() {
 
   prepared.source = headSha;
   const retry = retryExistingPublicationIfNeeded(tags, headSha, headMessage);
-  if (retry === 'stop') {
+  if (retry.next === 'stop') {
     return;
   }
 
   const packages = listWorkspacePackages();
   if (packages.length === 0) {
-    if (retry === 'continue') {
+    if (retry.next === 'continue') {
       return;
     }
     console.log('No workspace packages found.');
@@ -385,8 +392,13 @@ function main() {
 
   for (const pkg of packages) {
     const lastTag = getLastTag(pkg.name, tags);
+    // A version confirmed above may have no tag in `tags` yet. Its commits are
+    // already released, so count from its commit.
+    const confirmed = retry.targets.find(
+      (target) => target.name === pkg.name && target.version === pkg.version,
+    );
     const paths = watchPathsFor(pkg);
-    const messages = getCommitMessages(lastTag, paths);
+    const messages = getCommitMessages(confirmed?.sha ?? lastTag, paths);
     const increment = deriveIncrement(messages);
     if (!increment) continue;
 
@@ -403,7 +415,7 @@ function main() {
   }
 
   if (releases.length === 0) {
-    if (retry === 'continue') {
+    if (retry.next === 'continue') {
       return;
     }
     console.log('Nothing to release.');
