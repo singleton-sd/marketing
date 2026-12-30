@@ -18,7 +18,8 @@ function jobBlock(name, yml) {
   return match[1];
 }
 
-const withoutComments = (yml) => yml.replace(/(^|\s)#.*$/gm, '$1');
+const withoutComments = (yml) =>
+  yml.replace(/^[ \t]*#.*\n/gm, '').replace(/[ \t]+#.*$/gm, '');
 
 const workflows = readdirSync(workflowsDir)
   .filter((file) => /\.ya?ml$/.test(file))
@@ -34,7 +35,7 @@ test('pull requests run only ci.yml, read-only and without secrets', () => {
   // Without this block the token gets the repository default, which can write.
   assert.match(ci, /\npermissions:\n  contents: read\n\n/);
   assert.equal(ci.match(/\bpermissions:/g).length, 1);
-  assert.doesNotMatch(ci, /\b(?:secrets|vars)\b/);
+  assert.doesNotMatch(ci, /(?<![\w-])(?:secrets|vars)\b/);
 });
 
 test('only pages.yml publishes the site, and only from main', () => {
