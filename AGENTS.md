@@ -20,7 +20,7 @@ ClickUp tickets must include `[repo=singleton-sd/marketing]`.
 | CMS | Sveltia CMS at `/admin` (GitHub backend) |
 | OAuth | API gateway `https://api.singletonsd.com` (`v1/cms-auth`) |
 | Host | GitHub Pages (`www.singletonsd.com`, CNAME `singleton-sd.github.io`) |
-| Preview | `/pr-preview/pr-<number>/` on the same custom domain |
+| Preview | None. Pull requests are checked in CI and never deployed (marketing#44) |
 | Assets CDN | `assets.singletonsd.com` (favicons/OG — link only, no binaries in repo) |
 
 Azure SWA `ssd-mkt-prod-ae` is the previous host. Leave it in place until DNS
@@ -30,13 +30,12 @@ Azure resources from an agent. See [`docs/deployment.md`](docs/deployment.md).
 ## Delivery
 
 - Feature branches: `feature/MKT-<n>-<kebab>` in a worktree when possible
-- Human PRs get Pages previews from `.github/workflows/preview.yml`
+- `.github/workflows/ci.yml` builds and tests pull requests. Never deploy one,
+  least of all to a path on `www.singletonsd.com`: it would share its origin
+  with `/admin` and could read an editor's GitHub login
 - Never add extra hosting secrets. Production `gh-pages` pushes and release
   commits mint the singleton-release GitHub App token; do not fall back to
-  `GITHUB_TOKEN` or a PAT there. The one exception: PR preview publish/cleanup
-  push with a job-scoped `GITHUB_TOKEN` (`contents: write`), because a
-  pull_request run cannot use the main-only release credential
-  (singleton-sd/.github#110)
+  `GITHUB_TOKEN` or a PAT there (singleton-sd/.github#110)
 
 ## Sources of truth (poc)
 

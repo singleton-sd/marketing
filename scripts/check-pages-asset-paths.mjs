@@ -5,7 +5,7 @@
  * Usage:
  *   node scripts/check-pages-asset-paths.mjs <distDir> <expectedBase>
  *
- * `expectedBase` is `/` for production or `/pr-preview/pr-<n>/` for previews.
+ * `expectedBase` is `/` for production or the PREVIEW_BASE_PATH of a build under a subpath.
  * Astro still emits files at the dist root; only the URLs inside HTML are
  * prefixed, so this checker strips `expectedBase` before looking up files.
  */

@@ -6,7 +6,7 @@ Public landing site for **Singleton Software Development** at [singletonsd.com](
 
 - Astro SSG + Tailwind + `@singleton-sd/tokens` (GitLab npm, `--ssd-*`)
 - Sveltia CMS at `/admin` (GitHub backend)
-- GitHub Pages at `www.singletonsd.com` (PR previews at `/pr-preview/pr-<n>/`)
+- GitHub Pages at `www.singletonsd.com` (pull requests are not deployed)
 - CMS GitHub OAuth via API gateway `https://api.singletonsd.com` (`v1/cms-auth`)
 
 ## Quick start

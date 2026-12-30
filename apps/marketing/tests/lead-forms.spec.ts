@@ -1,6 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-const LEADS_URL = 'https://api.singletonsd.com/v1/leads';
+// The URL baked into the build under test (ci.yml builds with one that does not exist).
+const LEADS_URL =
+  process.env.PUBLIC_LEADS_API_URL || 'https://api.singletonsd.com/v1/leads';
 const TURNSTILE_HOST = 'https://challenges.cloudflare.com/**';
 const FARO_COLLECTOR = 'https://faro-collector-prod-au-southeast-1.grafana.net/**';
 

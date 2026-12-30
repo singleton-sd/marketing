@@ -2,8 +2,8 @@
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `pages.yml` | push `main` | Production GitHub Pages publish (`gh-pages` root, keep `pr-preview/`) |
-| `preview.yml` | pull_request | Read-only build with `PREVIEW_BASE_PATH=/pr-preview/pr-<n>/`, then publish to `gh-pages` + sticky comment |
+| `pages.yml` | push `main` | Production GitHub Pages publish (`gh-pages` root; removes anything not in the build) |
+| `ci.yml` | pull_request | Read-only build and tests with fixed test values. Nothing is deployed |
 | `release.yml` | push `main` | Path-aware package bump: `prepare` (no credentials) commits and tags locally, `push` (no repo code) verifies and pushes as the singleton-release GitHub App, `dispatch` starts `pages.yml` |
 
 CMS GitHub OAuth is served by the API gateway
@@ -11,10 +11,8 @@ CMS GitHub OAuth is served by the API gateway
 
 Production `gh-pages` pushes mint the singleton-release GitHub App token
 (`vars.RELEASE_APP_ID` + `secrets.RELEASE_APP_PRIVATE_KEY`) in a deploy job
-that does not run install/build, with no `GITHUB_TOKEN` fallback. PR preview
-publish/cleanup jobs push with a job-scoped `GITHUB_TOKEN` (`contents: write`
-on those jobs only; a pull_request run cannot use the main-only release
-credential, singleton-sd/.github#110). Sticky PR comments use `GITHUB_TOKEN`.
+that does not run install/build, with no `GITHUB_TOKEN` fallback. Pull request
+runs get no write access and no secrets.
 
 Releases use the same App to push version bumps and tags, minted with
 `singleton-sd/.github/actions/release-app-token@v1` (Key Vault over main-only

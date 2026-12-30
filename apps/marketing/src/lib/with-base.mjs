@@ -1,6 +1,6 @@
 /**
  * Prefix an internal path with Astro's `BASE_URL` (`/` in production,
- * `/pr-preview/pr-<n>/` on GitHub Pages PR previews).
+ * `/pr-preview/pr-<n>/` when PREVIEW_BASE_PATH is set).
  * External, hash, mailto, tel, and protocol-relative links are unchanged.
  *
  * @param {string} path

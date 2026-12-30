@@ -1,0 +1,67 @@
+# Pull request checks. Pull requests are never deployed: a preview on
+# www.singletonsd.com would share its origin with /admin, so its scripts could
+# read a signed-in editor's GitHub login (marketing#44).
+#
+# The job runs pull request code, so it gets no secrets, no write access and
+# fixed test values: the lead form in this build can't reach the live API.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-pr-${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    name: Build and test
+    env:
+      PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA # Cloudflare's always-pass test key
+      PUBLIC_LEADS_API_URL: https://leads.invalid/v1/leads
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9.15.0
+          run_install: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run tests
+        run: pnpm --filter @singleton-sd/marketing run test
+
+      - name: Run changelog tests
+        run: pnpm run changelog:test
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @singleton-sd/marketing exec playwright install --with-deps chromium
+
+      - name: Build site
+        run: pnpm --filter @singleton-sd/marketing... run build
+
+      - name: Playwright lead forms
+        run: pnpm --filter @singleton-sd/marketing run test:e2e
+
+      - name: Smoke marketing tokens
+        run: pnpm --filter @singleton-sd/marketing run test:smoke
+
+      - name: Check asset paths
+        run: node scripts/check-pages-asset-paths.mjs apps/marketing/dist /
