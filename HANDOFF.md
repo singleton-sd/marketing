@@ -5,8 +5,8 @@ Parent ClickUp: https://app.clickup.com/t/86d3zhkz4
 ## Done in repo
 
 - Astro + Sveltia CMS marketing site
-- GitHub Pages workflows (`pages.yml`, `preview.yml`)
-- PR previews at `/pr-preview/pr-<number>/`
+- GitHub Pages workflows (`pages.yml`, `ci.yml`)
+- Pull requests are checked in CI and never deployed (marketing#44)
 - SWA deploy/preview workflows and SWA-only config removed
 
 ## Blocked on infrastructure owner (do not run from an agent)

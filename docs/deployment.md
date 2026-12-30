@@ -4,39 +4,25 @@ The production site is built from `main` by `.github/workflows/pages.yml` and
 published from the root of the `gh-pages` branch to
 [https://www.singletonsd.com](https://www.singletonsd.com).
 
-In-repository pull requests run the build gate and publish beneath
-`https://www.singletonsd.com/pr-preview/pr-<number>/`. The preview workflow:
+Pull requests are built and tested by `.github/workflows/ci.yml` and are never
+deployed. A preview on `www.singletonsd.com` would share its origin with
+production `/admin`, so its scripts could read a signed-in editor's GitHub login
+(marketing#44). To look at a pull request, run it locally (see
+[Local checks](#local-checks)).
 
-1. Builds Astro with `PREVIEW_BASE_PATH=/pr-preview/pr-<number>/` so CSS, JS,
-   in-page links, and Markdown `href`/`src` resolve under that prefix. The
-   build job uses `contents: read` and `persist-credentials: false`. Publish
-   and cleanup pass a job-scoped `GITHUB_TOKEN` (`contents: write` on those
-   two jobs only) to the gh-pages deploy action; they do not run
-   install/build. A pull_request run cannot use the main-only release App
-   credential, so previews use this narrow exception (singleton-sd/.github#110).
-   Sticky comments keep `GITHUB_TOKEN` with `pull-requests: write`.
-2. Posts a **sticky PR comment** with the live preview link (retried once)
-3. Removes the preview folder (`action: remove`) after confirming the PR is
-   still closed, then hides the comment
+The CI build uses a Turnstile test key and a leads URL that does not exist, so
+its forms can't create a real lead. It has no secrets and no write access.
 
-`pages.yml` (production) and the preview publish/cleanup jobs share the
-`pages-publish` concurrency group with cancellation disabled so `gh-pages`
-writes serialize. Production deploys only from `refs/heads/main`
-(`workflow_dispatch` from another ref is ignored).
-
-Path-based GitHub Pages previews share the `www.singletonsd.com` origin with
-production `/admin`. A separate preview host would need DNS and Pages settings
-changes (out of scope here). Do not keep a CMS session open while reviewing
-a preview.
-
-Pull requests from forks are not given write access to publish.
+`pages.yml` deploys only from `refs/heads/main` (`workflow_dispatch` from
+another ref is ignored), one run at a time. Each deploy removes everything on
+`gh-pages` that is not in the build.
 
 This follows the house pattern in
 [`poc-inkads-marketing`](https://github.com/singleton-sd/poc-inkads-marketing)
-(`pages.yml` + `rossjrw/pr-preview-action`, custom-domain `CNAME`, preview
-umbrella `pr-preview`). Visual-review / PostKit OIDC jobs from that repo are
-not copied here: this site has no visual-comparison suite. Contact and waitlist
-forms POST from the browser to `https://api.singletonsd.com/v1/leads`.
+(`pages.yml`, custom-domain `CNAME`), without its pull request previews.
+Visual-review / PostKit OIDC jobs from that repo are not copied here: this site
+has no visual-comparison suite. Contact and waitlist forms POST from the browser
+to `https://api.singletonsd.com/v1/leads`.
 
 ## One-time GitHub Pages configuration
 
@@ -56,8 +42,7 @@ Do this in the GitHub UI. **Do not change repo settings from an agent.**
 4. GitHub provisions the TLS certificate after DNS resolves (step below).
    Enable **Enforce HTTPS** only after the certificate is available.
 
-Until the custom domain is set, preview URLs on `www.singletonsd.com` will not
-resolve. Production `base` is `/` (not `/marketing/`) — do not treat this as a
+Production `base` is `/` (not `/marketing/`) — do not treat this as a
 project-pages site at `singleton-sd.github.io/marketing/`.
 
 ## AWS Route 53 records
@@ -90,7 +75,7 @@ redirects the apex to www once both record sets exist.
 
 ## Cutover order
 
-1. Merge this change to `main` so `pages.yml` / `preview.yml` exist. Azure SWA
+1. Merge this change to `main` so `pages.yml` exists. Azure SWA
    workflows are removed here; the last SWA upload keeps serving until DNS
    moves.
 2. Set the GitHub Pages repo options above (branch `gh-pages`, custom domain
@@ -125,8 +110,7 @@ redirects the apex to www once both record sets exist.
 | `404` rewrite → `/404.html` | Astro `src/pages/404.astro` → `404.html` at the site root (GitHub Pages default) |
 | `trailingSlash: always` | Unchanged; GitHub Pages serves `about/index.html` at `/about/` |
 | Custom response headers | **Not available.** GitHub Pages cannot set CSP/HSTS via a repo config file. The previous SWA config did not set any. |
-| Unique SWA preview hostnames | Replaced by `/pr-preview/pr-<number>/` on the same custom domain |
-| Preview `404.html` | **Not replicated.** GitHub Pages only honours the site-root `404.html`, so unknown preview URLs show the production 404. |
+| Unique SWA preview hostnames | **Not replicated.** Pull requests are not deployed. |
 
 `apps/marketing/public/.nojekyll` is required so GitHub’s Jekyll step does not
 ignore Astro’s `_astro/` asset folder.
@@ -146,8 +130,7 @@ GitHub Pages is the host:
 
 The gateway allowlist for this site is `https://www.singletonsd.com` and
 `https://singletonsd.com`. `sourceSite` is set from `location.origin` so it
-matches Origin. PR previews live under `/pr-preview/pr-<n>/` on the same www
-origin.
+matches Origin.
 
 Bake the public Turnstile site key at build time with
 `PUBLIC_TURNSTILE_SITE_KEY` (GitHub Actions variable, not a secret). Optional
@@ -161,6 +144,5 @@ pnpm install
 pnpm --filter @singleton-sd/marketing run test
 pnpm --filter @singleton-sd/marketing run build
 node scripts/check-pages-asset-paths.mjs apps/marketing/dist /
-PREVIEW_BASE_PATH=/pr-preview/pr-0/ pnpm --filter @singleton-sd/marketing run build
-node scripts/check-pages-asset-paths.mjs apps/marketing/dist /pr-preview/pr-0/
+pnpm --filter @singleton-sd/marketing run preview # http://localhost:4321
 ```

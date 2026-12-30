@@ -36,7 +36,7 @@ backend:
 | Callback | `https://api.singletonsd.com/v1/cms-auth/callback` (server-side) |
 | GitHub OAuth App | [Singleton SD CMS OAuth](https://github.com/settings/applications/3783537) |
 
-Do **not** maintain a second origin list here. Prefer `/admin` on `https://www.singletonsd.com`; GitHub Pages preview paths are noindex and are not a supported CMS origin. The gateway requests `public_repo`; this public repo does not set a `scope`.
+Do **not** maintain a second origin list here. Prefer `/admin` on `https://www.singletonsd.com`; pull requests are not deployed, so there is no preview origin. The gateway requests `public_repo`; this public repo does not set a `scope`.
 
 Add origins, rotate the OAuth App, or deploy CMS auth only on the gateway. This repo must not recreate `apps/marketing-oauth` or `infra/decap-oauth.bicep`.
 
