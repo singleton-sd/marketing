@@ -2,6 +2,17 @@
   "product": "@singleton-sd/marketing",
   "releases": [
     {
+      "version": "0.10.3",
+      "date": "2027-01-01",
+      "changes": [
+        {
+          "type": "Fixed",
+          "summary": "link each session to the one before",
+          "reason": "The test now checks three words only, so an edit in the CMS is less likely to stop the deploy."
+        }
+      ]
+    },
+    {
       "version": "0.10.2",
       "date": "2026-12-27",
       "changes": [

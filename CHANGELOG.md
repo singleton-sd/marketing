@@ -1,5 +1,8 @@
 # Changelog
 
+## 2027-01-01
+
+- **[@singleton-sd/marketing](apps/marketing/CHANGELOG.md)** `0.10.2` → `0.10.3` (patch)
 ## 2026-12-27
 
 - **[@singleton-sd/marketing](apps/marketing/CHANGELOG.md)** `0.10.1` → `0.10.2` (patch)
