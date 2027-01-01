@@ -29,7 +29,7 @@ a discovery call.
   in Australia. The report says which form failed, on which page, the kind of error and its
   status code, with a random session number. It does not include what you typed. While that page
   stays open, your browser may later send Grafana Cloud a short message with the page address and
-  a new session number that is linked to the first one. Your browser keeps the session number in
+  a new session number that is linked to the one before. Your browser keeps the session number in
   its session storage for that tab, and normally removes it when you close the tab. These
   messages do not contain your IP address or browser details, but Grafana Cloud's server sees
   both when it receives them.
