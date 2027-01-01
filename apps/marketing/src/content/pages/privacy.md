@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: Privacy Policy for singletonsd.com
-updated: '26 December 2026'
+updated: '2 January 2027'
 ---
 
 <p class="callout">
@@ -25,6 +25,12 @@ a discovery call.
   name, email, and meeting notes).
 - **Technical data** such as IP address, browser type, and basic request logs from hosting
   providers (GitHub Pages and related infrastructure).
+- **Error reports.** If a form or its bot check fails, we send a report to Grafana Cloud, which
+  stores it in Australia. The report says which form failed, on which page, the kind of error and
+  its status code, with a random session number. It does not include what you typed. Your browser
+  keeps the session number in its session storage for that tab, so that we can tell which reports
+  belong together, and removes it when you close the tab. The report does not contain your IP
+  address or browser details, but Grafana Cloud's server sees both when it receives the report.
 - **CMS editor accounts** for authorised editors who sign in with GitHub to update Site content
   via Sveltia CMS.
 
@@ -44,8 +50,8 @@ Contact and waitlist forms POST JSON from your browser to
 ## Sharing
 
 We may share information with infrastructure providers (for example GitHub, our API gateway,
-and the CRM we use to follow up) solely to operate the Site and handle enquiries. We require
-processors to protect data appropriately.
+the CRM we use to follow up, and Grafana Cloud for error reports) solely to operate the Site and
+handle enquiries. We require processors to protect data appropriately.
 
 ## Retention
 
