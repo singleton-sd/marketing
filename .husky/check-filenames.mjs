@@ -1,8 +1,8 @@
 import { execSync } from 'node:child_process';
 
-// Allows: kebab-case.ts, kebab-case.spec.ts, PascalCase.ts, PascalCase.d.ts, etc.
+// Allows: kebab-case.ts, kebab-case.spec.ts, content.config.ts, PascalCase.ts, PascalCase.d.ts, etc.
 const allowedPattern =
-  /^([a-z0-9-]+|[A-Z][a-zA-Z0-9]+)(\.spec|\.test)?(\.d)?(\.defs)?\.tsx?$/;
+  /^([a-z0-9-]+|[A-Z][a-zA-Z0-9]+)(\.config|\.spec|\.test)?(\.d)?(\.defs)?\.tsx?$/;
 
 const stagedFiles = execSync('git diff --cached --name-only --diff-filter=ACM', {
   encoding: 'utf8',

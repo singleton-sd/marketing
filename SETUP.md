@@ -2,7 +2,9 @@
 
 ## Prerequisites
 
-- Node 20+ / pnpm 9.15
+- Node 22.23.4+ (CI uses 24) / pnpm 9.15
+- `pnpm.overrides` in `package.json` moves `css-select` under `svgo` to 7.0.0. Remove it
+  once `svgo` itself asks for `css-select` 7
 - CMS `/admin` login uses the API gateway (see `docs/marketing-astro-decap.md`)
 
 ## Local

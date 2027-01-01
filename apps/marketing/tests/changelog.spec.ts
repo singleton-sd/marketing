@@ -7,6 +7,6 @@ test('changelog keeps a space between the change label and its summary', async (
   const changes = page.locator('article li p:first-child');
   expect(await changes.count()).toBeGreaterThan(0);
   for (const text of await changes.allTextContents()) {
-    expect(text.trim()).toMatch(/^(New|Fixed|Improved)\s+\S/);
+    expect(text.trim()).toMatch(/^(Breaking|New|Fixed|Improved)\s+\S/);
   }
 });

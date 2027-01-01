@@ -20,8 +20,18 @@ export default defineConfig({
   // Keep the space between inline elements on separate lines. Astro's default
   // ('jsx') drops it, which joins words such as "Fixed" and "Stop" on /changelog/.
   compressHTML: true,
+  // Two pages with one address fail the build; the default only warns.
+  prerenderConflictBehavior: 'error',
   markdown: {
     processor: satteri({ hastPlugins: [prefixBasePlugin(base)] }),
+  },
+  vite: {
+    build: {
+      // CSS for the browsers the site already supported: the default writes media
+      // queries that Safari before 16.4 ignores. Leave `target` alone: Astro sets
+      // it for JavaScript, and a list here breaks the lead forms.
+      cssTarget: ['edge88', 'firefox78', 'chrome87', 'safari14'],
+    },
   },
   integrations: [
     sitemap({
