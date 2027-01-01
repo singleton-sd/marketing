@@ -2,6 +2,14 @@
 
 Release history for **@singleton-sd/marketing**, generated from conventional commits by the release workflow.
 
+## 0.10.3 — 2027-01-01
+
+### Fixed
+
+- link each session to the one before
+
+  The test now checks three words only, so an edit in the CMS is less likely to stop the deploy.
+
 ## 0.10.2 — 2026-12-27
 
 ### Fixed
