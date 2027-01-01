@@ -19,7 +19,8 @@ export default defineConfig({
   // Keep the space between inline elements on separate lines. Astro's default
   // ('jsx') drops it, which joins words such as "Fixed" and "Stop" on /changelog/.
   compressHTML: true,
-  // Two pages with one address fail the build; the default only warns.
+  // Two routes with one address fail the build; the default only warns. Two CMS
+  // files with one address are caught by onePagePerAddress (src/lib/cms-pages.mjs).
   prerenderConflictBehavior: 'error',
   markdown: {
     processor: markdownProcessor(base),

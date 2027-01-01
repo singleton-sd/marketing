@@ -3,6 +3,8 @@
  * so `node --test` can run them.
  */
 
+import { existsSync } from 'node:fs';
+
 /** Entries rendered by their own `src/pages/*.astro` file. */
 export const DEDICATED_SLUGS = ['home', 'about', 'services', 'contact', 'waitlist'];
 
@@ -40,6 +42,35 @@ export function routablePages(entries) {
     }
   }
   return entries.filter((entry) => !DEDICATED_SLUGS.includes(entry.id));
+}
+
+/**
+ * Wraps a content loader so that two files with one address fail the build.
+ * Astro's own check misses them in a clean build: it loads the files in
+ * parallel and looks for the other page before either one is stored.
+ *
+ * @param {import('astro/loaders').Loader} loader
+ * @returns {import('astro/loaders').Loader}
+ */
+export function onePagePerAddress(loader) {
+  return {
+    ...loader,
+    load(context) {
+      const { store, config } = context;
+      /** @type {typeof store.set} */
+      const set = (entry) => {
+        const other = store.get(entry.id)?.filePath;
+        // A file that is gone was renamed: the new one may take its address.
+        if (other && other !== entry.filePath && existsSync(new URL(other, config.root))) {
+          throw new Error(
+            `${other} and ${entry.filePath} have the same address, "${entry.id}". Rename one of them (or change its slug: line).`,
+          );
+        }
+        return store.set(entry);
+      };
+      return loader.load({ ...context, store: { ...store, set } });
+    },
+  };
 }
 
 export const CTA_URL_MESSAGE =

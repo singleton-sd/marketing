@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { DEDICATED_SLUGS, RESERVED_SLUGS, isCtaUrl, routablePages } from './cms-pages.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { glob } from 'astro/loaders';
+import {
+  DEDICATED_SLUGS,
+  RESERVED_SLUGS,
+  isCtaUrl,
+  onePagePerAddress,
+  routablePages,
+} from './cms-pages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -56,6 +64,48 @@ test('every static route and public folder is reserved or dedicated', () => {
   assert.deepEqual([...routes, ...folders].filter((name) => !known.includes(name)), []);
 });
 
+test('two files with one address fail the build, also from an empty store', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pages-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const entries = new Map();
+  // Astro's own loader, with a store that starts empty as in CI.
+  const load = () =>
+    onePagePerAddress(glob({ pattern: '*.md', base: './' })).load({
+      collection: 'pages',
+      config: { root: pathToFileURL(`${dir}/`), srcDir: pathToFileURL(`${dir}/src/`) },
+      logger: { warn() {}, error() {}, info() {} },
+      generateDigest: (contents) => contents,
+      parseData: async ({ data }) => data,
+      entryTypes: new Map([
+        ['.md', { getEntryInfo: async ({ contents }) => ({ body: '', data: JSON.parse(contents) }) }],
+      ]),
+      store: {
+        get: (id) => entries.get(id),
+        set: (entry) => entries.set(entry.id, entry),
+        delete: (id) => entries.delete(id),
+        keys: () => [...entries.keys()],
+      },
+    });
+  const write = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  const files = () => [...entries].map(([id, { filePath }]) => `${id}: ${filePath}`).sort();
+
+  write('privacy.md', {});
+  write('offer.md', { slug: 'privacy' });
+  await assert.rejects(load(), /offer\.md.* have the same address, "privacy"/);
+
+  entries.clear();
+  write('offer.md', { slug: 'deal' });
+  await load();
+  write('privacy.md', { title: 'Changed' });
+  await load();
+  assert.deepEqual(files(), ['deal: offer.md', 'privacy: privacy.md']);
+
+  renameSync(join(dir, 'offer.md'), join(dir, 'offer-2.md'));
+  write('offer-2.md', { slug: 'deal', title: 'Renamed' });
+  await load();
+  assert.deepEqual(files(), ['deal: offer-2.md', 'privacy: privacy.md']);
+});
+
 const ctaPattern = cmsPattern('name: ctaUrl');
 
 test('ctaUrl accepts http(s) URLs and site-relative paths', () => {
@@ -94,6 +144,7 @@ test('ctaUrl rejects other schemes and paths that leave the site', () => {
 test('the collection schema and [slug] route use these rules', () => {
   const config = readFileSync(join(root, 'src/content.config.ts'), 'utf8');
   const route = readFileSync(join(root, 'src/pages/[slug].astro'), 'utf8');
+  assert.match(config, /loader: onePagePerAddress\(\s*glob\(/);
   assert.match(config, /ctaUrl: z\.string\(\)\.trim\(\)\.refine\(isCtaUrl,/);
   assert.match(route, /routablePages\(await getCollection\('pages'\)\)/);
 });
