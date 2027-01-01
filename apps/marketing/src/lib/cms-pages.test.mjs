@@ -64,7 +64,7 @@ test('every static route and public folder is reserved or dedicated', () => {
   assert.deepEqual([...routes, ...folders].filter((name) => !known.includes(name)), []);
 });
 
-test('two files with one address fail the build, also from an empty store', async (t) => {
+test('two files with one address fail the build, and an address can move', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'pages-'));
   t.after(() => rmSync(dir, { recursive: true }));
   const entries = new Map();
@@ -84,6 +84,7 @@ test('two files with one address fail the build, also from an empty store', asyn
         set: (entry) => entries.set(entry.id, entry),
         delete: (id) => entries.delete(id),
         keys: () => [...entries.keys()],
+        clear: () => entries.clear(),
       },
     });
   const write = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -93,7 +94,10 @@ test('two files with one address fail the build, also from an empty store', asyn
   write('offer.md', { slug: 'privacy' });
   await assert.rejects(load(), /offer\.md.* have the same address, "privacy"/);
 
-  entries.clear();
+  renameSync(join(dir, 'offer.md'), join(dir, 'offer #1?.md'));
+  await assert.rejects(load(), /offer #1\?\.md.* have the same address, "privacy"/);
+  renameSync(join(dir, 'offer #1?.md'), join(dir, 'offer.md'));
+
   write('offer.md', { slug: 'deal' });
   await load();
   write('privacy.md', { title: 'Changed' });
@@ -104,6 +108,11 @@ test('two files with one address fail the build, also from an empty store', asyn
   write('offer-2.md', { slug: 'deal', title: 'Renamed' });
   await load();
   assert.deepEqual(files(), ['deal: offer-2.md', 'privacy: privacy.md']);
+
+  write('offer-2.md', { slug: 'privacy' });
+  write('privacy.md', { slug: 'policy' });
+  await load();
+  assert.deepEqual(files(), ['policy: privacy.md', 'privacy: offer-2.md']);
 });
 
 const ctaPattern = cmsPattern('name: ctaUrl');

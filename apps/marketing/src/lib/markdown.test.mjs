@@ -21,11 +21,21 @@ test('Markdown links and images get the preview base', async () => {
 
 test('other Markdown addresses stay as they are', async () => {
   for (const base of ['/', '/pr-preview/pr-4/']) {
-    for (const url of ['https://singletonsd.com', '//cdn.example.com/a', 'sms:+61', '?a=1', '#main', 'a/b']) {
+    for (const url of ['https://singletonsd.com', '//cdn.example.com/a', 'sms:+61', '?a=1', '#main']) {
       assert.ok((await render(`[x](${url})`, base)).includes(`href="${url}"`), `${base} ${url}`);
     }
   }
-  assert.match(await render('[x](/privacy/)'), /href="\/privacy\/"/);
+});
+
+test('a link to a page works with and without its first slash', async () => {
+  for (const url of ['/services/', 'services/']) {
+    assert.match(await render(`[x](${url})`), /href="\/services\/"/, url);
+    assert.match(
+      await render(`[x](${url})`, '/pr-preview/pr-4/'),
+      /href="\/pr-preview\/pr-4\/services\/"/,
+      url,
+    );
+  }
 });
 
 test('an image address that cannot be decoded does not fail the build', async () => {

@@ -20,8 +20,9 @@ function decodableUrl(url) {
 }
 
 /**
- * Prefix root-relative `href`/`src` with the Astro base so preview subpaths
- * resolve. Other addresses (`sms:`, `?a=1`, relative files) stay as they are.
+ * Start every `href`/`src` on this site with the Astro base, also one typed
+ * without its first `/` (`services/`). Addresses with a scheme (`sms:`) or only
+ * a query (`?a=1`) stay as they are.
  *
  * @param {string} base
  * @returns {import('@astrojs/markdown-satteri').SatteriResolvedOptions['hastPlugins'][number]}
@@ -34,7 +35,7 @@ function prefixBasePlugin(base) {
       visit(node, ctx) {
         for (const key of ['href', 'src']) {
           const value = node.properties[key];
-          if (typeof value === 'string' && value.startsWith('/')) {
+          if (typeof value === 'string' && !/^([a-z][a-z0-9+.-]*:|\?)/i.test(value)) {
             ctx.setProperty(node, key, withBase(value, base));
           }
         }
