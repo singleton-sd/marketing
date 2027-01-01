@@ -20,26 +20,27 @@ function decodableUrl(url) {
 }
 
 /**
- * Start every `href`/`src` on this site with the Astro base, also one typed
- * without its first `/` (`services/`). Addresses with a scheme (`sms:`) or only
- * a query (`?a=1`) stay as they are.
+ * Start the address of a Markdown link or image on this site with the Astro base.
+ * A link typed without its first `/` (`services/`) gets one. Addresses with a
+ * scheme (`sms:`) or only a query (`?a=1`) stay as they are, and so does raw HTML.
  *
  * @param {string} base
- * @returns {import('@astrojs/markdown-satteri').SatteriResolvedOptions['hastPlugins'][number]}
+ * @returns {import('@astrojs/markdown-satteri').SatteriResolvedOptions['mdastPlugins'][number]}
  */
 function prefixBasePlugin(base) {
+  /** @type {(node: any, ctx: any) => void} */
+  const prefix = (node, ctx) => {
+    if (!/^\s*([a-z][a-z0-9+.-]*:|\?)/i.test(node.url)) {
+      ctx.setField(node, 'url', withBase(node.url, base));
+    }
+  };
   return {
     name: 'prefix-base',
-    element: {
-      filter: ['a', 'img'],
-      visit(node, ctx) {
-        for (const key of ['href', 'src']) {
-          const value = node.properties[key];
-          if (typeof value === 'string' && !/^([a-z][a-z0-9+.-]*:|\?)/i.test(value)) {
-            ctx.setProperty(node, key, withBase(value, base));
-          }
-        }
-      },
+    link: prefix,
+    definition: prefix,
+    image(node, ctx) {
+      // Astro stops the build on `hero.png`: it has to be `/uploads/hero.png`.
+      if (node.url.startsWith('/')) prefix(node, ctx);
     },
   };
 }
@@ -78,7 +79,7 @@ export function markdownProcessor(base) {
   return satteri({
     // Parse raw HTML, so that a tag an editor forgot to close ends with its block.
     features: { rawHtml: true },
-    mdastPlugins: [encodeMarkdownImage],
-    hastPlugins: [encodeHtmlImage, prefixBasePlugin(base)],
+    mdastPlugins: [encodeMarkdownImage, prefixBasePlugin(base)],
+    hastPlugins: [encodeHtmlImage],
   });
 }

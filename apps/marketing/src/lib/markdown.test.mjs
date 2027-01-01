@@ -11,7 +11,7 @@ async function render(markdown, base = '/') {
 
 test('Markdown links and images get the preview base', async () => {
   const html = await render(
-    '[Privacy](/privacy/) ![Hero](/uploads/hero.png) <a href="/terms/">Terms</a>',
+    '[Privacy](/privacy/) ![Hero](/uploads/hero.png) [Terms][t]\n\n[t]: /terms/',
     '/pr-preview/pr-4/',
   );
   assert.match(html, /href="\/pr-preview\/pr-4\/privacy\/"/);
@@ -35,6 +35,14 @@ test('a link to a page works with and without its first slash', async () => {
       /href="\/pr-preview\/pr-4\/services\/"/,
       url,
     );
+  }
+});
+
+test('raw HTML addresses stay as they are', async () => {
+  for (const url of [' https://example.com', '', './', '../services/', '/terms/', ' /a.png']) {
+    for (const html of [`<a href="${url}">x</a>`, `<img alt="x" src="${url}">`]) {
+      assert.ok((await render(html, '/pr-preview/pr-4/')).includes(`="${url}"`), html);
+    }
   }
 });
 
