@@ -22,15 +22,16 @@ export const RESERVED_SLUGS = [
 ];
 
 /**
- * CMS pages that `[slug].astro` renders. Throws, and so fails the build, when a
+ * CMS pages that `[slug].astro` renders. An entry's `id` is its file name, or
+ * its `slug:` line when it has one. Throws, and so fails the build, when a
  * page uses a reserved path.
  *
- * @template {{ slug: string }} T
+ * @template {{ id: string }} T
  * @param {T[]} entries
  * @returns {T[]}
  */
 export function routablePages(entries) {
-  for (const { slug } of entries) {
+  for (const { id: slug } of entries) {
     const [first] = slug.toLowerCase().split('/').filter(Boolean);
     if (!first || RESERVED_SLUGS.includes(first)) {
       throw new Error(
@@ -38,7 +39,7 @@ export function routablePages(entries) {
       );
     }
   }
-  return entries.filter((entry) => !DEDICATED_SLUGS.includes(entry.slug));
+  return entries.filter((entry) => !DEDICATED_SLUGS.includes(entry.id));
 }
 
 export const CTA_URL_MESSAGE =

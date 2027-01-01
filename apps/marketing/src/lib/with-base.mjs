@@ -70,41 +70,25 @@ export function isActivePath(pathname, href, base) {
 }
 
 /**
- * Rehype plugin factory: prefix root-relative `href`/`src` on Markdown HTML
+ * Sätteri hast plugin: prefix root-relative `href`/`src` on Markdown HTML
  * (content collections) with the Astro base so preview subpaths resolve.
  *
  * @param {string} base
- * @returns {() => (tree: { type?: string, properties?: Record<string, unknown>, children?: unknown[] }) => void}
+ * @returns {import('@astrojs/markdown-satteri').SatteriResolvedOptions['hastPlugins'][number]}
  */
-export function rehypePrefixBase(base) {
-  return function rehypePrefixBasePlugin() {
-    return function transform(tree) {
-      visit(tree);
-    };
-
-    /**
-     * @param {unknown} node
-     */
-    function visit(node) {
-      if (node === null || typeof node !== 'object') {
-        return;
-      }
-      const record = /** @type {{ type?: string, properties?: Record<string, unknown>, children?: unknown[] }} */ (
-        node
-      );
-      if (record.type === 'element' && record.properties && typeof record.properties === 'object') {
+export function prefixBasePlugin(base) {
+  return {
+    name: 'prefix-base',
+    element: {
+      filter: ['a', 'img'],
+      visit(node, ctx) {
         for (const key of ['href', 'src']) {
-          const value = record.properties[key];
+          const value = node.properties[key];
           if (typeof value === 'string') {
-            record.properties[key] = withBase(value, base);
+            ctx.setProperty(node, key, withBase(value, base));
           }
         }
-      }
-      if (Array.isArray(record.children)) {
-        for (const child of record.children) {
-          visit(child);
-        }
-      }
-    }
+      },
+    },
   };
 }

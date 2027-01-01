@@ -2,14 +2,14 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/marketing/Hero.astro';
 import LeadForm from '../components/marketing/LeadForm.astro';
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 import { appCta } from '../lib/nav';
 
 const page = await getEntry('pages', 'contact');
 if (!page) {
   throw new Error('Missing content: pages/contact');
 }
-const { Content } = await page.render();
+const { Content } = await render(page);
 const { title, description, ogImage, brand, headline, ctaLabel, ctaUrl } = page.data;
 const discoveryCta = {
   label: ctaLabel ?? appCta.label,

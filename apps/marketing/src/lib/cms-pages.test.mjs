@@ -18,9 +18,9 @@ function cmsPattern(start) {
 
 test('a CMS page cannot take the /admin path or another reserved one', () => {
   for (const slug of [...RESERVED_SLUGS, 'Admin', '/admin/', 'admin/index', '']) {
-    assert.throws(() => routablePages([{ slug: 'privacy' }, { slug }]), /is reserved/, slug);
+    assert.throws(() => routablePages([{ id: 'privacy' }, { id: slug }]), /is reserved/, slug);
   }
-  assert.throws(() => routablePages([{ slug: 'admin' }]), /"admin" is reserved\. Rename the file/);
+  assert.throws(() => routablePages([{ id: 'admin' }]), /"admin" is reserved\. Rename the file/);
 });
 
 test('the CMS refuses a typed slug on a reserved path', () => {
@@ -40,8 +40,8 @@ test('the CMS refuses a title that would become a reserved path', () => {
 });
 
 test('routablePages keeps ordinary pages and leaves out dedicated ones', () => {
-  const pages = ['home', 'about', 'privacy', 'administration'].map((slug) => ({ slug }));
-  assert.deepEqual(routablePages(pages), [{ slug: 'privacy' }, { slug: 'administration' }]);
+  const pages = ['home', 'about', 'privacy', 'administration'].map((id) => ({ id }));
+  assert.deepEqual(routablePages(pages), [{ id: 'privacy' }, { id: 'administration' }]);
 });
 
 test('every static route and public folder is reserved or dedicated', () => {
@@ -92,7 +92,7 @@ test('ctaUrl rejects other schemes and paths that leave the site', () => {
 });
 
 test('the collection schema and [slug] route use these rules', () => {
-  const config = readFileSync(join(root, 'src/content/config.ts'), 'utf8');
+  const config = readFileSync(join(root, 'src/content.config.ts'), 'utf8');
   const route = readFileSync(join(root, 'src/pages/[slug].astro'), 'utf8');
   assert.match(config, /ctaUrl: z\.string\(\)\.trim\(\)\.refine\(isCtaUrl,/);
   assert.match(route, /routablePages\(await getCollection\('pages'\)\)/);

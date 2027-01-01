@@ -14,7 +14,9 @@ export default defineConfig({
     trace: 'on-first-retry',
   },
   webServer: {
-    command: `pnpm preview --host 127.0.0.1 --port ${port}`,
+    // Under an AI agent, `astro preview` moves to the background and exits at once;
+    // `--ignore-lock` keeps it in the foreground, as Playwright needs.
+    command: `pnpm preview --ignore-lock --host 127.0.0.1 --port ${port}`,
     url: `${baseURL}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

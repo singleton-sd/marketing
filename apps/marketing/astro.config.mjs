@@ -1,7 +1,7 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import tailwind from '@astrojs/tailwind';
-import { rehypePrefixBase } from './src/lib/with-base.mjs';
+import { satteri } from '@astrojs/markdown-satteri';
+import { prefixBasePlugin } from './src/lib/with-base.mjs';
 
 const environment = /** @type {Record<string, string | undefined>} */ (
   Reflect.get(globalThis, 'process')?.env ?? {}
@@ -17,13 +17,13 @@ export default defineConfig({
   output: 'static',
   // Match sitemap/canonical URLs (/about/) and GitHub Pages directory output.
   trailingSlash: 'always',
+  // Keep the space between inline elements on separate lines. Astro's default
+  // ('jsx') drops it, which joins words such as "Fixed" and "Stop" on /changelog/.
+  compressHTML: true,
   markdown: {
-    rehypePlugins: [rehypePrefixBase(base)],
+    processor: satteri({ hastPlugins: [prefixBasePlugin(base)] }),
   },
   integrations: [
-    tailwind({
-      applyBaseStyles: false,
-    }),
     sitemap({
       filter: (page) => !page.includes('/admin'),
     }),
