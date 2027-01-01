@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isActivePath, withBase } from './with-base.mjs';
+import { isActivePath, rehypePrefixBase, withBase } from './with-base.mjs';
 
 test('withBase is a no-op at the site root', () => {
   assert.equal(withBase('/', '/'), '/');
@@ -53,4 +53,42 @@ test('isActivePath matches when the runtime pathname omits the preview prefix', 
   assert.equal(isActivePath('/services/', '/services', base), true);
   assert.equal(isActivePath('/', '/', base), true);
   assert.equal(isActivePath('/about/', '/services', base), false);
+});
+
+test('rehypePrefixBase prefixes Markdown href and src under a preview base', () => {
+  const tree = {
+    type: 'root',
+    children: [
+      {
+        type: 'element',
+        tagName: 'p',
+        properties: {},
+        children: [
+          {
+            type: 'element',
+            tagName: 'a',
+            properties: { href: '/privacy/' },
+            children: [],
+          },
+          {
+            type: 'element',
+            tagName: 'img',
+            properties: { src: '/uploads/hero.png' },
+            children: [],
+          },
+          {
+            type: 'element',
+            tagName: 'a',
+            properties: { href: 'https://singletonsd.com' },
+            children: [],
+          },
+        ],
+      },
+    ],
+  };
+  rehypePrefixBase('/pr-preview/pr-4/')()(tree);
+  const [link, image, external] = tree.children[0].children;
+  assert.equal(link.properties.href, '/pr-preview/pr-4/privacy/');
+  assert.equal(image.properties.src, '/pr-preview/pr-4/uploads/hero.png');
+  assert.equal(external.properties.href, 'https://singletonsd.com');
 });

@@ -68,3 +68,43 @@ export function isActivePath(pathname, href, base) {
   const normalizedTarget = target.startsWith('/') ? target : `/${target}`;
   return current === normalizedTarget || current.startsWith(`${normalizedTarget}/`);
 }
+
+/**
+ * Rehype plugin factory: prefix root-relative `href`/`src` on Markdown HTML
+ * (content collections) with the Astro base so preview subpaths resolve.
+ *
+ * @param {string} base
+ * @returns {() => (tree: { type?: string, properties?: Record<string, unknown>, children?: unknown[] }) => void}
+ */
+export function rehypePrefixBase(base) {
+  return function rehypePrefixBasePlugin() {
+    return function transform(tree) {
+      visit(tree);
+    };
+
+    /**
+     * @param {unknown} node
+     */
+    function visit(node) {
+      if (node === null || typeof node !== 'object') {
+        return;
+      }
+      const record = /** @type {{ type?: string, properties?: Record<string, unknown>, children?: unknown[] }} */ (
+        node
+      );
+      if (record.type === 'element' && record.properties && typeof record.properties === 'object') {
+        for (const key of ['href', 'src']) {
+          const value = record.properties[key];
+          if (typeof value === 'string') {
+            record.properties[key] = withBase(value, base);
+          }
+        }
+      }
+      if (Array.isArray(record.children)) {
+        for (const child of record.children) {
+          visit(child);
+        }
+      }
+    }
+  };
+}
