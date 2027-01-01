@@ -1,7 +1,6 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import { satteri } from '@astrojs/markdown-satteri';
-import { prefixBasePlugin } from './src/lib/with-base.mjs';
+import { markdownProcessor } from './src/lib/markdown.mjs';
 
 const environment = /** @type {Record<string, string | undefined>} */ (
   Reflect.get(globalThis, 'process')?.env ?? {}
@@ -23,7 +22,7 @@ export default defineConfig({
   // Two pages with one address fail the build; the default only warns.
   prerenderConflictBehavior: 'error',
   markdown: {
-    processor: satteri({ hastPlugins: [prefixBasePlugin(base)] }),
+    processor: markdownProcessor(base),
   },
   vite: {
     build: {

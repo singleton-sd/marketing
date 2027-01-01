@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { satteri } from '@astrojs/markdown-satteri';
-import { isActivePath, prefixBasePlugin, withBase } from './with-base.mjs';
+import { isActivePath, withBase } from './with-base.mjs';
 
 test('withBase is a no-op at the site root', () => {
   assert.equal(withBase('/', '/'), '/');
@@ -54,28 +53,4 @@ test('isActivePath matches when the runtime pathname omits the preview prefix', 
   assert.equal(isActivePath('/services/', '/services', base), true);
   assert.equal(isActivePath('/', '/', base), true);
   assert.equal(isActivePath('/about/', '/services', base), false);
-});
-
-/** Render Markdown with the processor that astro.config.mjs uses. */
-async function renderMarkdown(markdown, base) {
-  const renderer = await satteri({ hastPlugins: [prefixBasePlugin(base)] }).createRenderer({
-    syntaxHighlight: false,
-  });
-  return (await renderer.render(markdown)).code;
-}
-
-const MARKDOWN =
-  '[Privacy](/privacy/) ![Hero](/uploads/hero.png) [Site](https://singletonsd.com)';
-
-test('prefixBasePlugin prefixes Markdown href and src under a preview base', async () => {
-  const html = await renderMarkdown(MARKDOWN, '/pr-preview/pr-4/');
-  assert.match(html, /href="\/pr-preview\/pr-4\/privacy\/"/);
-  assert.match(html, /src="\/pr-preview\/pr-4\/uploads\/hero\.png"/);
-  assert.match(html, /href="https:\/\/singletonsd\.com"/);
-});
-
-test('prefixBasePlugin leaves Markdown links alone at the site root', async () => {
-  const html = await renderMarkdown(MARKDOWN, '/');
-  assert.match(html, /href="\/privacy\/"/);
-  assert.match(html, /src="\/uploads\/hero\.png"/);
 });

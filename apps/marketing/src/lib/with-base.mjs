@@ -68,27 +68,3 @@ export function isActivePath(pathname, href, base) {
   const normalizedTarget = target.startsWith('/') ? target : `/${target}`;
   return current === normalizedTarget || current.startsWith(`${normalizedTarget}/`);
 }
-
-/**
- * Sätteri hast plugin: prefix root-relative `href`/`src` on Markdown HTML
- * (content collections) with the Astro base so preview subpaths resolve.
- *
- * @param {string} base
- * @returns {import('@astrojs/markdown-satteri').SatteriResolvedOptions['hastPlugins'][number]}
- */
-export function prefixBasePlugin(base) {
-  return {
-    name: 'prefix-base',
-    element: {
-      filter: ['a', 'img'],
-      visit(node, ctx) {
-        for (const key of ['href', 'src']) {
-          const value = node.properties[key];
-          if (typeof value === 'string') {
-            ctx.setProperty(node, key, withBase(value, base));
-          }
-        }
-      },
-    },
-  };
-}
