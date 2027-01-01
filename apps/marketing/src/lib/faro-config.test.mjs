@@ -197,3 +197,11 @@ test('env examples document public Faro collector config, not secrets', () => {
     assert.doesNotMatch(faroBlock, /private key|api key/i);
   }
 });
+
+test('the privacy policy names Grafana Cloud and the session in the browser tab', () => {
+  const policy = readFileSync(join(root, 'src/content/pages/privacy.md'), 'utf8');
+  // Loose on purpose: editors change this page in the CMS, and a failure here stops the deploy.
+  assert.match(policy, /grafana/i);
+  assert.match(policy, /session/i);
+  assert.match(policy, /\btab\b/i);
+});
