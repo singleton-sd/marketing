@@ -146,12 +146,13 @@ off. Umami counts only on `www.singletonsd.com` and `singletonsd.com`. Events:
 | Event | When |
 | --- | --- |
 | `discovery_call_clicked` | a link to the booking calendar is opened |
-| `contact_submitted` | the API accepted a contact message |
-| `waitlist_signup` | the API accepted a waitlist sign-up; `product` says for what |
+| `contact_submitted` | a contact message was sent |
+| `waitlist_signup` | a waitlist sign-up was sent; `product` says for what |
 
 The first touch (UTM fields, first page, referrer) stays in the browser for 90
 days and goes with each form to `/v1/leads`. Umami doesn't get it. Update the
-privacy page before you add an event or a field.
+privacy page before you add an event or a field. A bot that fills the hidden field
+doesn't count.
 
 ## Local checks
 

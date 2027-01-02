@@ -106,6 +106,18 @@ test('a waitlist sign-up counts with its product and no personal details', async
   expect(await trackedEvents(page)).toEqual([['waitlist_signup', { product: 'inkads' }]]);
 });
 
+test('a bot that fills the hidden field does not count', async ({ page }) => {
+  const bodies = await answerLeads(page, 202);
+  await page.goto('/contact/');
+  await page.locator('input[name="ssd_hp_trap"]').evaluate((input: HTMLInputElement) => {
+    input.value = 'spam';
+  });
+  await sendContact(page);
+  await expect(page.getByText(/your message was sent/)).toBeVisible();
+  expect(bodies[0].website).toBe('spam');
+  expect(await trackedEvents(page)).toEqual([]);
+});
+
 test('a refused message does not count', async ({ page }) => {
   await answerLeads(page, 500);
   await page.goto('/contact/');

@@ -40,11 +40,12 @@ a discovery call.
   calendar, sent the contact form or joined a waitlist (and for which product). It uses your IP
   address and browser details to work out the location and to create an ID that lets us recognise
   repeat visits for up to a month. It stores that ID, but not your IP address. We remove email
-  addresses and common contact details from page addresses before they are sent.
-- **What brought you here.** If you send a form, we also store which link or post brought you to
-  the Site (UTM source, medium, campaign, content and term, the first page you opened and the
-  site that sent you here). We keep this in your browser's storage. We stop using it after 90
-  days. The next time you visit after that, we delete it and store the details of that visit
+  addresses and common contact details from the part of a page address after the "?" before it is
+  sent.
+- **What brought you here.** On your first visit, your browser stores which link or post brought you
+  to the Site (UTM source, medium, campaign, content and term, the first page you opened, with any
+  advertising click ID in its address, and the site that sent you here). We receive it only if you
+  send a form, and then we store it with your message. We stop using it after 90 days. The next time you visit after that, we delete it and store the details of that visit
   instead.
 - **CMS editor accounts** for authorised editors who sign in with GitHub to update Site content
   via Sveltia CMS.

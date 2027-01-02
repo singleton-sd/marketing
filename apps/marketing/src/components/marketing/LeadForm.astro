@@ -597,7 +597,8 @@ const reachItems: ReachItem[] = [
         if (result.kind === 'success') {
           attemptedSubmit = false;
           turnstileGate.settle();
-          trackLeadSent(formType, payload.value.product);
+          // The API also says yes to a bot that fills the hidden field, and drops its message.
+          if (!payload.value.website) trackLeadSent(formType, payload.value.product);
           formPanel?.classList.add('hidden');
           successPanel?.classList.remove('hidden');
           hideFormError();

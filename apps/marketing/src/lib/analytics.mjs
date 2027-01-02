@@ -9,7 +9,7 @@ import { capture, initAnalytics, trackEvent } from '@singleton-sd/analytics-kit'
  * Website ID of "Singleton SD marketing" in Umami. Public, not a secret.
  * Empty means that no visits are counted.
  */
-export const DEFAULT_UMAMI_WEBSITE_ID = '';
+export const DEFAULT_UMAMI_WEBSITE_ID = '0008d6fd-0a1d-4d25-aafc-91a1928b130f';
 
 /** Umami counts only on these hostnames, so a local build stays quiet. */
 export const UMAMI_DOMAINS = 'www.singletonsd.com,singletonsd.com';
