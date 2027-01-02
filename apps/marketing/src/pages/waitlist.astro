@@ -2,13 +2,13 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/marketing/Hero.astro';
 import LeadForm from '../components/marketing/LeadForm.astro';
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 
 const page = await getEntry('pages', 'waitlist');
 if (!page) {
   throw new Error('Missing content: pages/waitlist');
 }
-const { Content } = await page.render();
+const { Content } = await render(page);
 const { title, description, ogImage, brand, headline } = page.data;
 ---
 

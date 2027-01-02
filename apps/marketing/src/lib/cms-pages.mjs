@@ -3,6 +3,10 @@
  * so `node --test` can run them.
  */
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 /** Entries rendered by their own `src/pages/*.astro` file. */
 export const DEDICATED_SLUGS = ['home', 'about', 'services', 'contact', 'waitlist'];
 
@@ -22,15 +26,16 @@ export const RESERVED_SLUGS = [
 ];
 
 /**
- * CMS pages that `[slug].astro` renders. Throws, and so fails the build, when a
+ * CMS pages that `[slug].astro` renders. An entry's `id` is its file name, or
+ * its `slug:` line when it has one. Throws, and so fails the build, when a
  * page uses a reserved path.
  *
- * @template {{ slug: string }} T
+ * @template {{ id: string }} T
  * @param {T[]} entries
  * @returns {T[]}
  */
 export function routablePages(entries) {
-  for (const { slug } of entries) {
+  for (const { id: slug } of entries) {
     const [first] = slug.toLowerCase().split('/').filter(Boolean);
     if (!first || RESERVED_SLUGS.includes(first)) {
       throw new Error(
@@ -38,7 +43,38 @@ export function routablePages(entries) {
       );
     }
   }
-  return entries.filter((entry) => !DEDICATED_SLUGS.includes(entry.slug));
+  return entries.filter((entry) => !DEDICATED_SLUGS.includes(entry.id));
+}
+
+/**
+ * Wraps a content loader so that two files with one address fail the build.
+ * Astro's own check misses them in a clean build: it loads the files in
+ * parallel and looks for the other page before either one is stored. Pages of an
+ * earlier build are forgotten first, so that an address can move to another file.
+ *
+ * @param {import('astro/loaders').Loader} loader
+ * @returns {import('astro/loaders').Loader}
+ */
+export function onePagePerAddress(loader) {
+  return {
+    ...loader,
+    load(context) {
+      const { store, config } = context;
+      store.clear();
+      /** @type {typeof store.set} */
+      const set = (entry) => {
+        const other = store.get(entry.id)?.filePath;
+        // A file that is gone was renamed: the new one may take its address.
+        if (other && other !== entry.filePath && existsSync(join(fileURLToPath(config.root), other))) {
+          throw new Error(
+            `${other} and ${entry.filePath} have the same address, "${entry.id}". Rename one of them (or change its slug: line).`,
+          );
+        }
+        return store.set(entry);
+      };
+      return loader.load({ ...context, store: { ...store, set } });
+    },
+  };
 }
 
 export const CTA_URL_MESSAGE =

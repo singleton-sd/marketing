@@ -3,7 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Hero from '../components/marketing/Hero.astro';
 import FeatureGrid from '../components/marketing/FeatureGrid.astro';
 import CtaBanner from '../components/marketing/CtaBanner.astro';
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 import { appCta } from '../lib/nav';
 import type { FeatureItem } from '../lib/marketing-types';
 
@@ -11,7 +11,7 @@ const page = await getEntry('pages', 'services');
 if (!page) {
   throw new Error('Missing content: pages/services');
 }
-const { Content } = await page.render();
+const { Content } = await render(page);
 const { title, description, ogImage, brand, headline, ctaLabel, ctaUrl } = page.data;
 const primaryHref = ctaUrl ?? appCta.href;
 

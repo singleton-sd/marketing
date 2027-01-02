@@ -1,9 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { DEDICATED_SLUGS, RESERVED_SLUGS, isCtaUrl, routablePages } from './cms-pages.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { glob } from 'astro/loaders';
+import {
+  DEDICATED_SLUGS,
+  RESERVED_SLUGS,
+  isCtaUrl,
+  onePagePerAddress,
+  routablePages,
+} from './cms-pages.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -18,9 +26,9 @@ function cmsPattern(start) {
 
 test('a CMS page cannot take the /admin path or another reserved one', () => {
   for (const slug of [...RESERVED_SLUGS, 'Admin', '/admin/', 'admin/index', '']) {
-    assert.throws(() => routablePages([{ slug: 'privacy' }, { slug }]), /is reserved/, slug);
+    assert.throws(() => routablePages([{ id: 'privacy' }, { id: slug }]), /is reserved/, slug);
   }
-  assert.throws(() => routablePages([{ slug: 'admin' }]), /"admin" is reserved\. Rename the file/);
+  assert.throws(() => routablePages([{ id: 'admin' }]), /"admin" is reserved\. Rename the file/);
 });
 
 test('the CMS refuses a typed slug on a reserved path', () => {
@@ -40,8 +48,8 @@ test('the CMS refuses a title that would become a reserved path', () => {
 });
 
 test('routablePages keeps ordinary pages and leaves out dedicated ones', () => {
-  const pages = ['home', 'about', 'privacy', 'administration'].map((slug) => ({ slug }));
-  assert.deepEqual(routablePages(pages), [{ slug: 'privacy' }, { slug: 'administration' }]);
+  const pages = ['home', 'about', 'privacy', 'administration'].map((id) => ({ id }));
+  assert.deepEqual(routablePages(pages), [{ id: 'privacy' }, { id: 'administration' }]);
 });
 
 test('every static route and public folder is reserved or dedicated', () => {
@@ -54,6 +62,57 @@ test('every static route and public folder is reserved or dedicated', () => {
   const known = [...RESERVED_SLUGS, ...DEDICATED_SLUGS];
   assert.ok(routes.includes('changelog') && folders.includes('admin'));
   assert.deepEqual([...routes, ...folders].filter((name) => !known.includes(name)), []);
+});
+
+test('two files with one address fail the build, and an address can move', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pages-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const entries = new Map();
+  // Astro's own loader, with a store that starts empty as in CI.
+  const load = () =>
+    onePagePerAddress(glob({ pattern: '*.md', base: './' })).load({
+      collection: 'pages',
+      config: { root: pathToFileURL(`${dir}/`), srcDir: pathToFileURL(`${dir}/src/`) },
+      logger: { warn() {}, error() {}, info() {} },
+      generateDigest: (contents) => contents,
+      parseData: async ({ data }) => data,
+      entryTypes: new Map([
+        ['.md', { getEntryInfo: async ({ contents }) => ({ body: '', data: JSON.parse(contents) }) }],
+      ]),
+      store: {
+        get: (id) => entries.get(id),
+        set: (entry) => entries.set(entry.id, entry),
+        delete: (id) => entries.delete(id),
+        keys: () => [...entries.keys()],
+        clear: () => entries.clear(),
+      },
+    });
+  const write = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  const files = () => [...entries].map(([id, { filePath }]) => `${id}: ${filePath}`).sort();
+
+  write('privacy.md', {});
+  write('offer.md', { slug: 'privacy' });
+  await assert.rejects(load(), /offer\.md.* have the same address, "privacy"/);
+
+  renameSync(join(dir, 'offer.md'), join(dir, 'offer #1?.md'));
+  await assert.rejects(load(), /offer #1\?\.md.* have the same address, "privacy"/);
+  renameSync(join(dir, 'offer #1?.md'), join(dir, 'offer.md'));
+
+  write('offer.md', { slug: 'deal' });
+  await load();
+  write('privacy.md', { title: 'Changed' });
+  await load();
+  assert.deepEqual(files(), ['deal: offer.md', 'privacy: privacy.md']);
+
+  renameSync(join(dir, 'offer.md'), join(dir, 'offer-2.md'));
+  write('offer-2.md', { slug: 'deal', title: 'Renamed' });
+  await load();
+  assert.deepEqual(files(), ['deal: offer-2.md', 'privacy: privacy.md']);
+
+  write('offer-2.md', { slug: 'privacy' });
+  write('privacy.md', { slug: 'policy' });
+  await load();
+  assert.deepEqual(files(), ['policy: privacy.md', 'privacy: offer-2.md']);
 });
 
 const ctaPattern = cmsPattern('name: ctaUrl');
@@ -92,8 +151,9 @@ test('ctaUrl rejects other schemes and paths that leave the site', () => {
 });
 
 test('the collection schema and [slug] route use these rules', () => {
-  const config = readFileSync(join(root, 'src/content/config.ts'), 'utf8');
+  const config = readFileSync(join(root, 'src/content.config.ts'), 'utf8');
   const route = readFileSync(join(root, 'src/pages/[slug].astro'), 'utf8');
+  assert.match(config, /loader: onePagePerAddress\(\s*glob\(/);
   assert.match(config, /ctaUrl: z\.string\(\)\.trim\(\)\.refine\(isCtaUrl,/);
   assert.match(route, /routablePages\(await getCollection\('pages'\)\)/);
 });

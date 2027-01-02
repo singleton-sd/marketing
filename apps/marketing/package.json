@@ -9,7 +9,7 @@
     "build": "node ./scripts/copy-token-css.mjs && astro build",
     "preview": "astro preview",
     "lint": "astro check",
-    "test": "node --test src/lib/site.test.mjs src/lib/json-ld.test.mjs src/lib/with-base.test.mjs src/lib/cms-pages.test.mjs src/lib/lead-form.test.mjs src/lib/faro-config.test.mjs scripts/smoke-tokens.test.mjs scripts/check-ssd-vars.test.mjs ../../scripts/check-pages-asset-paths.test.mjs ../../scripts/check-workflows.test.mjs && node ./scripts/check-ssd-vars.mjs && astro check",
+    "test": "node --test src/lib/site.test.mjs src/lib/json-ld.test.mjs src/lib/with-base.test.mjs src/lib/markdown.test.mjs src/lib/cms-pages.test.mjs src/lib/lead-form.test.mjs src/lib/faro-config.test.mjs scripts/smoke-tokens.test.mjs scripts/check-ssd-vars.test.mjs ../../scripts/check-pages-asset-paths.test.mjs ../../scripts/check-workflows.test.mjs && node ./scripts/check-ssd-vars.mjs && astro check",
     "test:ssd-vars": "node ./scripts/check-ssd-vars.mjs",
     "test:e2e": "playwright test",
     "test:smoke": "node ./scripts/smoke-tokens.mjs",
@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "@astrojs/check": "^0.9.4",
-    "@astrojs/sitemap": "3.6.0",
-    "@astrojs/tailwind": "^5.1.4",
+    "@astrojs/markdown-remark": "7.3.6",
+    "@astrojs/sitemap": "3.7.7",
     "@singleton-sd/analytics-kit": "^0.3.0",
     "@singleton-sd/tokens": "1.8.0",
-    "astro": "^4.16.18",
+    "astro": "7.4.7",
     "tailwindcss": "^3.4.15",
     "typescript": "^5.7.2"
   },

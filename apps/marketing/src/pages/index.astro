@@ -6,7 +6,7 @@ import TrustStrip from '../components/marketing/TrustStrip.astro';
 import SplitContent from '../components/marketing/SplitContent.astro';
 import DeliverySchematic from '../components/marketing/DeliverySchematic.astro';
 import CtaBanner from '../components/marketing/CtaBanner.astro';
-import { getEntry } from 'astro:content';
+import { getEntry, render } from 'astro:content';
 import { appCta } from '../lib/nav';
 import { LOGO_DARK } from '../lib/site';
 import type { FeatureItem } from '../lib/marketing-types';
@@ -15,7 +15,7 @@ const home = await getEntry('pages', 'home');
 if (!home) {
   throw new Error('Missing content: pages/home');
 }
-const { Content } = await home.render();
+const { Content } = await render(home);
 const { title, description, ogImage, brand, headline, ctaLabel, ctaUrl } = home.data;
 
 const features: FeatureItem[] = [
