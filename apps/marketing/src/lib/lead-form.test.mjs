@@ -487,3 +487,20 @@ test('company rejects double quotes like job-kit and keeps apostrophes', () => {
   assert.match(api.fieldErrors.company, /160 characters/);
   assert.match(api.fieldErrors.company, /double quotes/);
 });
+
+test('buildLeadPayload adds the source of the visit', () => {
+  const attribution = { utmSource: 'linkedin', landingPage: 'https://www.singletonsd.com/' };
+  const plain = buildLeadPayload(contactFields());
+  const withSource = buildLeadPayload(contactFields({ attribution }));
+  assert.equal(withSource.ok, true);
+  assert.deepEqual(withSource.value, { ...plain.value, ...attribution });
+});
+
+test('a message that only fits without the source is sent without it', () => {
+  const message = '語'.repeat(LEAD_LIMITS.messageMax);
+  const attribution = { landingPage: 'https://www.singletonsd.com/' + 'a'.repeat(4400) };
+  const result = buildLeadPayload(contactFields({ message, attribution }));
+  assert.equal(result.ok, true);
+  assert.equal(result.value.message, message);
+  assert.ok(!('landingPage' in result.value));
+});

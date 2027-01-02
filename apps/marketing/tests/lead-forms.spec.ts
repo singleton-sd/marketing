@@ -136,6 +136,7 @@ test.beforeEach(async ({ page }) => {
   await stubTurnstile(page);
   // Always stub the collector so no e2e request leaves the box.
   await stubFaroCollector(page);
+  await page.route('https://analytics.singletonsd.com/**', (route) => route.abort());
 });
 
 test('contact form posts a job-kit contact payload and shows success', async ({ page }) => {

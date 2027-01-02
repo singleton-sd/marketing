@@ -33,6 +33,20 @@ a discovery call.
   its session storage for that tab, and normally removes it when you close the tab. These
   messages do not contain your IP address or browser details, but Grafana Cloud's server sees
   both when it receives them.
+- **Visit counts.** We use Umami, which we host ourselves, to count visits to the Site. It records
+  the pages you open, the site or campaign link that sent you here (including any advertising
+  click ID in the link), your browser, operating system, device type, screen size and language,
+  your approximate location (country, region and city), and whether you opened our booking
+  calendar, sent the contact form or joined a waitlist (and for which product). It uses your IP
+  address and browser details to work out the location and to create an ID that lets us recognise
+  repeat visits for up to a month. It stores that ID, but not your IP address. We remove email
+  addresses and common contact details from the part of a page address after the "?" before it is
+  sent.
+- **What brought you here.** On your first visit, your browser stores which link or post brought you
+  to the Site (UTM source, medium, campaign, content and term, the first page you opened, with any
+  advertising click ID in its address, and the site that sent you here). We receive it only if you
+  send a form, and then we store it with your message. We stop using it after 90 days. The next time you visit after that, we delete it and store the details of that visit
+  instead.
 - **CMS editor accounts** for authorised editors who sign in with GitHub to update Site content
   via Sveltia CMS.
 
@@ -59,6 +73,9 @@ handle enquiries. We require processors to protect data appropriately.
 
 We keep enquiry and operational logs only as long as needed for the purposes above, then delete
 or anonymise them.
+
+Visit counts do not contain your name or email address. They have no fixed time limit: we keep
+them until we delete them.
 
 ## Your choices
 

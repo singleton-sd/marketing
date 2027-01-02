@@ -294,10 +294,13 @@ const reachItems: ReachItem[] = [
 
 <script>
   import {
+    attributionForLead,
     createTurnstileFailureGate,
+    get as getFirstTouch,
     mapStatusToKind,
     reportFormSubmitFailed,
   } from '@singleton-sd/analytics-kit';
+  import { trackLeadSent } from '../../lib/analytics.mjs';
   import {
     CONTACT_FARO_PAGE,
     WAITLIST_FARO_PAGE,
@@ -456,6 +459,7 @@ const reachItems: ReachItem[] = [
         marketingOptIn: Boolean(marketing?.checked),
         turnstileToken,
         website: honeypot?.value ?? '',
+        attribution: attributionForLead(getFirstTouch()),
       };
     }
 
@@ -593,6 +597,8 @@ const reachItems: ReachItem[] = [
         if (result.kind === 'success') {
           attemptedSubmit = false;
           turnstileGate.settle();
+          // The API also says yes to a bot that fills the hidden field, and drops its message.
+          if (!payload.value.website) trackLeadSent(formType, payload.value.product);
           formPanel?.classList.add('hidden');
           successPanel?.classList.remove('hidden');
           hideFormError();

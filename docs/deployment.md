@@ -137,6 +137,23 @@ Bake the public Turnstile site key at build time with
 `PUBLIC_LEADS_API_URL` overrides the default gateway URL. Never put the
 Turnstile secret in this repo.
 
+Visit counts go to Umami (`analytics.singletonsd.com`) through
+`@singleton-sd/analytics-kit`. The public website ID is
+`DEFAULT_UMAMI_WEBSITE_ID` in `apps/marketing/src/lib/analytics.mjs`.
+`PUBLIC_UMAMI_WEBSITE_ID` overrides it for a build, and `off` turns the counts
+off. Umami counts only on `www.singletonsd.com` and `singletonsd.com`. Events:
+
+| Event | When |
+| --- | --- |
+| `discovery_call_clicked` | a link to the booking calendar is opened |
+| `contact_submitted` | a contact message was sent |
+| `waitlist_signup` | a waitlist sign-up was sent; `product` says for what |
+
+The first touch (UTM fields, first page, referrer) stays in the browser for 90
+days and goes with each form to `/v1/leads`. Umami doesn't get it. Update the
+privacy page before you add an event or a field. A bot that fills the hidden field
+doesn't count.
+
 ## Local checks
 
 ```sh

@@ -285,6 +285,7 @@ function present(value) {
  *   marketingOptIn?: boolean;
  *   turnstileToken?: string;
  *   website?: string;
+ *   attribution?: Record<string, string>;
  * }} input
  * @returns {{
  *   ok: true;
@@ -345,6 +346,12 @@ export function buildLeadPayload(input) {
   } else {
     const exhaustive = formType;
     throw new Error(`unhandled form type: ${exhaustive}`);
+  }
+
+  // The source of the visit must never stop a message: leave it out if it doesn't fit.
+  const withSource = { ...payload, ...input.attribution };
+  if (new TextEncoder().encode(JSON.stringify(withSource)).length <= LEAD_LIMITS.bodyMaxBytes) {
+    return { ok: true, errors: {}, value: withSource };
   }
 
   const bytes = new TextEncoder().encode(JSON.stringify(payload)).length;
