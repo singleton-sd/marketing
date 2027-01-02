@@ -1,0 +1,16 @@
+---
+/** Visit counts, first-touch source and the booking click, on every page. */
+---
+
+<script>
+  import { isBookingLink, startAnalytics, trackDiscoveryCall } from '../../lib/analytics.mjs';
+
+  startAnalytics({
+    PUBLIC_UMAMI_WEBSITE_ID: import.meta.env.PUBLIC_UMAMI_WEBSITE_ID,
+    BASE_URL: import.meta.env.BASE_URL,
+  });
+
+  document.addEventListener('click', (event) => {
+    if (isBookingLink(event.target)) trackDiscoveryCall();
+  });
+</script>

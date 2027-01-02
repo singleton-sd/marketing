@@ -42,8 +42,8 @@ importers:
         specifier: 3.7.7
         version: 3.7.7
       '@singleton-sd/analytics-kit':
-        specifier: ^0.3.0
-        version: 0.3.0
+        specifier: 0.4.6
+        version: 0.4.6
       '@singleton-sd/tokens':
         specifier: 1.8.0
         version: 1.8.0
@@ -795,8 +795,8 @@ packages:
   '@shikijs/vscode-textmate@10.1.0':
     resolution: {integrity: sha512-cVBuhDQjBZaNMTwBquYfPydrUP+E3hE6oYGasx8h6ZrODIM7/r+gxLDXdd66oszbrggZHEntdE6j+5gYIVyMWQ==}
 
-  '@singleton-sd/analytics-kit@0.3.0':
-    resolution: {integrity: sha512-L9hjH4VjJWJ3rOxBMihpO7PQiipgrsbddUw2eUcQmO3s8YGok049dXmNUwFJN9r0G+1rVW1ZAhK34NKr3Q83Gw==, tarball: https://registry.npmjs.org/@singleton-sd/analytics-kit/-/analytics-kit-0.3.0.tgz}
+  '@singleton-sd/analytics-kit@0.4.6':
+    resolution: {integrity: sha512-2vbp6SRffHaihqIT5aU/n+aYIKMRaJipdYh1v2JPfSVT4d5OF8V2qNbcvfpRh1nSIm2gaQnt2Jg3Zrs7IbH6ig==, tarball: https://registry.npmjs.org/@singleton-sd/analytics-kit/-/analytics-kit-0.4.6.tgz}
     engines: {node: '>=22.12.0'}
 
   '@singleton-sd/tokens@1.8.0':
@@ -3541,7 +3541,7 @@ snapshots:
 
   '@shikijs/vscode-textmate@10.1.0': {}
 
-  '@singleton-sd/analytics-kit@0.3.0':
+  '@singleton-sd/analytics-kit@0.4.6':
     dependencies:
       '@grafana/faro-core': 2.16.0
       '@grafana/faro-web-sdk': 2.16.0

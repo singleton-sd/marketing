@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import Analytics from '../components/shell/Analytics.astro';
 import SiteFooter from '../components/shell/SiteFooter.astro';
 import SiteHeader from '../components/shell/SiteHeader.astro';
 import fontRegularUrl from '../fonts/plus-jakarta-sans-latin-400-normal.woff2?url';
@@ -94,5 +95,6 @@ const jsonLd = {
       <slot />
     </main>
     {showShell ? <SiteFooter /> : null}
+    <Analytics />
   </body>
 </html>
